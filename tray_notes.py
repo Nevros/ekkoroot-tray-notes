@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import signal
 import subprocess
 import sys
@@ -50,10 +51,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "board_sync_enabled": False,
     "board_url": "",
     "board_author": "Echo",
-    "ai_provider": "ollama",  # 'ollama' | 'openai'
+    "ai_provider": "ollama",  # 'cli' | 'ollama' | 'openai'
     "ai_endpoint_url": "http://127.0.0.1:11434",
     "ai_model": "qwen3.5:9b",
     "ai_api_key": "",
+    "ai_cli_cmd": "agy -p --output-format text --disable-slash-commands --print-timeout 60s",
     "theme": "dark",
 }
 
@@ -349,16 +351,14 @@ def patch_board_message(mid: int, status: str) -> dict[str, Any]:
     return http_json(f"{base}/api/messages/{mid}", method="PATCH", payload={"status": status}, timeout=4.0)
 
 
-# === UNIVERSAL AI ENDPOINT CONNECTOR (OLLAMA OR ANY OPENAI-COMPATIBLE API!) ===
+# === UNIVERSAL AI ENDPOINT CONNECTOR (CLI / GEMMIE, OLLAMA, OR ANY OPENAI-COMPATIBLE API!) ===
 def ask_configured_ai(prompt: str, add_as_note: bool = False) -> dict[str, Any]:
     cfg = load_config()
     provider = (cfg.get("ai_provider") or "ollama").lower()
     endpoint = (cfg.get("ai_endpoint_url") or "").rstrip("/")
     model = (cfg.get("ai_model") or "qwen3.5:9b").strip()
     api_key = (cfg.get("ai_api_key") or "").strip()
-
-    if not endpoint:
-        return {"ok": False, "error": "No AI endpoint URL configured in Settings"}
+    cli_cmd = (cfg.get("ai_cli_cmd") or "").strip()
 
     state = read_notes_state()
     board = fetch_board_messages()
@@ -369,7 +369,7 @@ def ask_configured_ai(prompt: str, add_as_note: bool = False) -> dict[str, Any]:
 
     sys_msg = (
         "You are a helpful, concise AuDHD-friendly morning assistant inside EkkoRoot Tray Notes. "
-        "Keep answers short, warm, scannable (max 5 crisp bullets)."
+        "Keep answers short, warm, and scannable (max 5 crisp bullets, plain text)."
     )
     user_msg = (
         f"Current Morning Notes Markdown:\n{state['markdown']}\n\n"
@@ -377,11 +377,38 @@ def ask_configured_ai(prompt: str, add_as_note: bool = False) -> dict[str, Any]:
         + f"User request: {prompt}"
     )
 
-    headers: dict[str, str] = {}
-    if api_key:
-        headers["Authorization"] = f"Bearer {api_key}"
-
     try:
+        if provider == "cli":
+            if not cli_cmd:
+                return {"ok": False, "error": "No AI CLI command configured in Settings (e.g. agy -p --output-format text)"}
+            argv = shlex.split(cli_cmd)
+            argv[0] = os.path.expanduser(argv[0])
+            full_prompt = f"{sys_msg}\n\n{user_msg}"
+            # If '{prompt}' placeholder is present, replace it; otherwise append prompt as final arg
+            if "{prompt}" in argv:
+                argv = [full_prompt if a == "{prompt}" else a for a in argv]
+            else:
+                argv.append(full_prompt)
+            proc = subprocess.run(argv, capture_output=True, text=True, timeout=95, shell=False)
+            reply = (proc.stdout or "").strip()
+            if proc.returncode != 0 and not reply:
+                err_txt = (proc.stderr or f"exit code {proc.returncode}").strip()[:300]
+                return {"ok": False, "error": f"AI CLI error: {err_txt}"}
+            label = Path(argv[0]).name
+            if label in ("agy", "gemini"):
+                label = "Gemmie"
+            if add_as_note and reply:
+                first_line = reply.splitlines()[0].lstrip("-*• ").strip()[:240]
+                add_note_item("From Gemmie & AI", first_line, author=label)
+            return {"ok": True, "model": label, "reply": reply or "(No response text returned)"}
+
+        if not endpoint:
+            return {"ok": False, "error": "No AI endpoint URL configured in Settings"}
+
+        headers: dict[str, str] = {}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+
         if provider == "ollama":
             url = endpoint if endpoint.endswith("/api/chat") else f"{endpoint}/api/chat"
             resp = http_json(
@@ -422,7 +449,7 @@ def ask_configured_ai(prompt: str, add_as_note: bool = False) -> dict[str, Any]:
             add_note_item("From Gemmie & AI", first_line, author=model.split(":")[0])
         return {"ok": True, "model": model, "reply": reply}
     except Exception as e:
-        return {"ok": False, "error": f"AI endpoint error ({endpoint}): {e}"}
+        return {"ok": False, "error": f"AI error ({provider}): {e}"}
 
 
 def notify_tray_badge() -> None:

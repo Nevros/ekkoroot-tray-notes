@@ -183,21 +183,29 @@
         <input id="cBoardUrl" type="text" placeholder="http://192.168.1.155:8686" />
       </label>
       <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
-      <label class="field">AI Provider (for ✨ Brief button — self-hosted or remote)
-        <select id="cAiProvider">
+      <label class="field">AI Provider (for ✨ Brief button — Gemmie CLI, self-hosted, or cloud)
+        <select id="cAiProvider" onchange="toggleProviderFields()">
+          <option value="cli">Local AI CLI (Gemmie / agy -p, claude -p, gemini -p)</option>
           <option value="ollama">Ollama (/api/chat — local, RedMagic, LAN)</option>
           <option value="openai">OpenAI-Compatible (/v1/chat/completions — Open WebUI, Strata, LM Studio, Cloud)</option>
         </select>
       </label>
-      <label class="field">AI Endpoint Base URL
-        <input id="cAiUrl" type="text" placeholder="http://127.0.0.1:11434" />
-      </label>
-      <label class="field">AI Model Name
-        <input id="cAiModel" type="text" placeholder="qwen3.5:9b" />
-      </label>
-      <label class="field">AI API Key (Optional — only if remote/Open WebUI requires one)
-        <input id="cAiKey" type="password" placeholder="Optional Bearer key" />
-      </label>
+      <div id="cliFields">
+        <label class="field">AI CLI Command (Prompt is appended automatically)
+          <input id="cAiCli" type="text" placeholder="~/.local/bin/agy -p --output-format text --disable-slash-commands --print-timeout 60s" />
+        </label>
+      </div>
+      <div id="httpAiFields">
+        <label class="field">AI Endpoint Base URL
+          <input id="cAiUrl" type="text" placeholder="http://127.0.0.1:11434" />
+        </label>
+        <label class="field">AI Model Name
+          <input id="cAiModel" type="text" placeholder="qwen3.5:9b" />
+        </label>
+        <label class="field">AI API Key (Optional — only if remote/Open WebUI requires one)
+          <input id="cAiKey" type="password" placeholder="Optional Bearer key" />
+        </label>
+      </div>
       <label class="field">Incoming Webhook Token (Optional — protect POST /api/notes on LAN)
         <input id="cApiToken" type="text" placeholder="Leave blank for open localhost access" />
       </label>
@@ -298,6 +306,12 @@ async function loadBoard() {
   `).join('') || '<div style="color:var(--muted); font-size:11.5px;">No open board items.</div>';
 }
 
+function toggleProviderFields() {
+  const isCli = document.getElementById('cAiProvider').value === 'cli';
+  document.getElementById('cliFields').classList.toggle('hidden', !isCli);
+  document.getElementById('httpAiFields').classList.toggle('hidden', isCli);
+}
+
 async function loadConfigUI() {
   const res = await fetch('/api/config', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
   CFG = res.config || {};
@@ -305,10 +319,12 @@ async function loadConfigUI() {
   document.getElementById('cBoardOn').checked = Boolean(CFG.board_sync_enabled);
   document.getElementById('cBoardUrl').value = CFG.board_url || '';
   document.getElementById('cAiProvider').value = CFG.ai_provider || 'ollama';
+  document.getElementById('cAiCli').value = CFG.ai_cli_cmd || '';
   document.getElementById('cAiUrl').value = CFG.ai_endpoint_url || '';
   document.getElementById('cAiModel').value = CFG.ai_model || '';
   document.getElementById('cAiKey').value = CFG.ai_api_key || '';
   document.getElementById('cApiToken').value = CFG.api_token || '';
+  toggleProviderFields();
 }
 
 window.toggleNote = async (id, done) => {
@@ -342,15 +358,37 @@ document.getElementById('addForm').onsubmit = async (e) => {
   if (document.getElementById('chkPostBoard').checked) loadBoard();
 };
 
+let LAST_BRIEF = null;
+window.saveBriefToNotes = async () => {
+  if (!LAST_BRIEF) return;
+  const line = LAST_BRIEF.reply.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 2).join(' · ').slice(0, 240);
+  await fetch('/api/notes', {
+    method: 'POST', headers: HDR,
+    body: JSON.stringify({ section: 'From Gemmie & AI', author: LAST_BRIEF.model || 'AI', text: line }),
+  });
+  loadNotes();
+};
+
 document.getElementById('btnAiBrief').onclick = async () => {
   const box = document.getElementById('aiReplyBox');
   box.classList.remove('hidden');
-  box.textContent = '✨ Asking your configured AI endpoint for a Morning Brief...';
+  box.textContent = '✨ Asking your configured AI for a Morning Brief...';
   const res = await fetch('/api/ai/ask', {
     method: 'POST', headers: HDR,
     body: JSON.stringify({ prompt: 'Give me a friendly 3-bullet morning game plan from my open notes & board items!' }),
   }).then(r => r.json());
-  box.textContent = res.ok ? `✨ Morning Brief (${res.model}):\n${res.reply}` : `⚠️ ${res.error}`;
+  if (res.ok) {
+    LAST_BRIEF = res;
+    box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+      <strong style="color:var(--violet);">✨ Morning Brief (${esc(res.model)})</strong>
+      <div class="row">
+        <button class="btn cyan" style="padding:1px 6px; font-size:10px;" onclick="saveBriefToNotes()">+ Save to Notes</button>
+        <button class="btn" style="padding:1px 6px; font-size:10px;" onclick="document.getElementById('aiReplyBox').classList.add('hidden')">✕</button>
+      </div>
+    </div><div>${esc(res.reply)}</div>`;
+  } else {
+    box.textContent = `⚠️ ${res.error}`;
+  }
 };
 
 document.getElementById('btnClearDone').onclick = async () => {
@@ -378,6 +416,7 @@ document.getElementById('cfgForm').onsubmit = async (e) => {
       board_sync_enabled: document.getElementById('cBoardOn').checked,
       board_url: document.getElementById('cBoardUrl').value,
       ai_provider: document.getElementById('cAiProvider').value,
+      ai_cli_cmd: document.getElementById('cAiCli').value,
       ai_endpoint_url: document.getElementById('cAiUrl').value,
       ai_model: document.getElementById('cAiModel').value,
       ai_api_key: document.getElementById('cAiKey').value,

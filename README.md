@@ -9,7 +9,7 @@ A tiny, **zero-pip-dependency** collapsible taskbar notes drawer for Linux (KDE 
 - **Collapsible System Tray Icon:** Sits quietly on your taskbar; click to pop open or collapse back to the tray (closing the window hides it without stopping the AI listener).
 - **Plain Markdown First (`~/Documents/Morning-Notes.md`):** Editable in the taskbar popup, in Kate/Obsidian/VS Code, OR directly by any local AI CLI — auto-reloads live!
 - **Universal Incoming AI Webhook (`http://127.0.0.1:8765`):** Any self-hosted AI, local agent, or automation script can read or push notes via simple JSON HTTP calls (with optional Bearer token protection).
-- **Universal Outgoing AI Brief (`✨ Brief`):** Connect to **Ollama** (`/api/chat`) OR **any OpenAI-compatible endpoint** (`/v1/chat/completions` — Open WebUI, Strata, LM Studio, vLLM, Groq, OpenRouter, etc.) to summarize and prioritize your morning list.
+- **Universal Outgoing AI Brief (`✨ Brief`):** Connect to **Local AI CLIs** (`agy -p`, `claude -p`, `gemini -p`), **Ollama** (`/api/chat`), OR **any OpenAI-compatible endpoint** (`/v1/chat/completions` — Open WebUI, Strata, LM Studio, vLLM, Groq, OpenRouter, etc.) to summarize and prioritize your morning list — with 1-click **`+ Save to Notes`**!
 - **Optional Remote Board Sync:** Sync two-way with a self-hosted wallboard API (like Astral Sanctuary Command Board) so your desktop taskbar and wallboard share live status.
 
 ## Quick Start (Linux)
