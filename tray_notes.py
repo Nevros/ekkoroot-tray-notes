@@ -56,6 +56,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "ai_model": "qwen3.5:9b",
     "ai_api_key": "",
     "ai_cli_cmd": "agy -p --output-format text --disable-slash-commands --print-timeout 60s",
+    "tray_left_click": "quick_entry",       # 'quick_entry' | 'toggle_full' | 'open_markdown' | 'ai_brief'
+    "tray_double_click": "toggle_full",     # 'toggle_full' | 'quick_entry' | 'open_markdown' | 'ai_brief'
+    "tray_double_click_ms": 280,
     "theme": "dark",
 }
 
@@ -93,6 +96,7 @@ def save_config(patch: dict[str, Any]) -> dict[str, Any]:
                 cfg[k] = patch[k]
         cfg["listen_port"] = int(cfg.get("listen_port") or 8765)
         cfg["board_sync_enabled"] = bool(cfg.get("board_sync_enabled"))
+        cfg["tray_double_click_ms"] = max(150, min(800, int(cfg.get("tray_double_click_ms") or 280)))
         CONFIG_PATH.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
         return cfg
 
@@ -679,18 +683,124 @@ def start_http_server(host: str, port: int) -> ThreadingHTTPServer:
     return srv
 
 
-# === NATIVE KDE PLASMA TRAY + COLLAPSIBLE WEBKIT2 DRAWER ===
+# === NATIVE KDE PLASMA StatusNotifierItem (LEFT-CLICK, DOUBLE-CLICK & RIGHT-CLICK) + QUICK ENTRY ===
+SNI_INTROSPECTION_XML = """
+<node>
+  <interface name="org.kde.StatusNotifierItem">
+    <property name="Category" type="s" access="read"/>
+    <property name="Id" type="s" access="read"/>
+    <property name="Title" type="s" access="read"/>
+    <property name="Status" type="s" access="read"/>
+    <property name="IconName" type="s" access="read"/>
+    <property name="IconPixmap" type="a(iiay)" access="read"/>
+    <property name="ItemIsMenu" type="b" access="read"/>
+    <property name="ToolTip" type="(sa(iiay)ss)" access="read"/>
+    <method name="ContextMenu">
+      <arg name="x" type="i" direction="in"/>
+      <arg name="y" type="i" direction="in"/>
+    </method>
+    <method name="Activate">
+      <arg name="x" type="i" direction="in"/>
+      <arg name="y" type="i" direction="in"/>
+    </method>
+    <method name="SecondaryActivate">
+      <arg name="x" type="i" direction="in"/>
+      <arg name="y" type="i" direction="in"/>
+    </method>
+    <method name="Scroll">
+      <arg name="delta" type="i" direction="in"/>
+      <arg name="orientation" type="s" direction="in"/>
+    </method>
+    <signal name="NewTitle"/>
+    <signal name="NewIcon"/>
+    <signal name="NewToolTip"/>
+    <signal name="NewStatus">
+      <arg name="status" type="s"/>
+    </signal>
+  </interface>
+</node>
+"""
+
+
+def png_to_sni_argb32(png_path: str) -> list[tuple[int, int, bytes]]:
+    """Convert a PNG icon into KDE StatusNotifierItem network-byte-order ARGB32 pixmap list."""
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+
+    pb = GdkPixbuf.Pixbuf.new_from_file_at_scale(png_path, 48, 48, True)
+    if not pb.get_has_alpha():
+        pb = pb.add_alpha(False, 0, 0, 0)
+    w, h = pb.get_width(), pb.get_height()
+    stride = pb.get_rowstride()
+    raw = pb.get_pixels()
+    out = bytearray(w * h * 4)
+    pos = 0
+    for y in range(h):
+        row_off = y * stride
+        for x in range(w):
+            p = row_off + x * 4
+            # RGBA -> ARGB (big-endian / network byte order)
+            out[pos] = raw[p + 3]
+            out[pos + 1] = raw[p]
+            out[pos + 2] = raw[p + 1]
+            out[pos + 3] = raw[p + 2]
+            pos += 4
+    return [(w, h, bytes(out))]
+
+
 def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
     global tray_status_callback, unread_ai_count
     import gi
     gi.require_version("Gtk", "3.0")
-    gi.require_version("AyatanaAppIndicator3", "0.1")
     gi.require_version("WebKit2", "4.1")
-    from gi.repository import AyatanaAppIndicator3, Gdk, GLib, Gtk, WebKit2
+    from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2
 
     url = f"http://{host}:{port}/"
     icon_path = str(ASSETS_DIR / "ekkoroot-icon-64.png")
 
+    # Clean dark styling for native GTK Quick-Entry popup & Right-Click tray menu
+    css = Gtk.CssProvider()
+    css.load_from_data(b"""
+        window.ekko-popup {
+            background-color: #0f172a;
+            color: #eef4ff;
+            border: 1px solid #38f2d8;
+            border-radius: 10px;
+        }
+        window.ekko-popup entry, window.ekko-popup combobox button {
+            background: #091020;
+            color: #eef4ff;
+            border: 1px solid #334155;
+            border-radius: 6px;
+            padding: 5px 8px;
+        }
+        window.ekko-popup button.ekko-save {
+            background: #f5c26b;
+            color: #0b1020;
+            font-weight: bold;
+            border-radius: 6px;
+            padding: 5px 12px;
+        }
+        window.ekko-popup button.ekko-menu-btn {
+            background: transparent;
+            color: #eef4ff;
+            border: none;
+            border-radius: 6px;
+            padding: 7px 12px;
+        }
+        window.ekko-popup button.ekko-menu-btn:hover {
+            background: #1e293b;
+            color: #38f2d8;
+        }
+        window.ekko-popup label.ekko-title {
+            color: #f5c26b;
+            font-weight: bold;
+        }
+    """)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    # 1. Main Full Collapsible Notes Drawer Window
     win = Gtk.Window(title="EkkoRoot Morning Notes")
     win.set_default_size(450, 660)
     win.set_size_request(360, 420)
@@ -707,81 +817,288 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
     webview.load_uri(url)
     win.add(webview)
 
-    def position_near_bottom_right() -> None:
+    def position_near_bottom_right(wobj: Gtk.Window, margin: int = 14) -> None:
         try:
             display = Gdk.Display.get_default()
             mon = display.get_primary_monitor() or display.get_monitor(0)
             geo = mon.get_workarea()
-            w, h = win.get_size()
-            win.move(geo.x + geo.width - w - 14, geo.y + geo.height - h - 14)
+            w, h = wobj.get_size()
+            wobj.move(geo.x + geo.width - w - margin, geo.y + geo.height - h - margin)
         except Exception:
             pass
 
-    def toggle_window(*_args: Any) -> None:
+    def toggle_full_window(force_show: bool = False) -> None:
         global unread_ai_count
-        if win.get_visible():
+        hide_menu_popup()
+        if win.get_visible() and not force_show:
             win.hide()
         else:
             unread_ai_count = 0
-            update_indicator_label()
+            refresh_sni_tooltip()
             webview.evaluate_javascript("if (window.refreshAll) refreshAll();", -1, None, None, None, None, None)
             win.show_all()
-            position_near_bottom_right()
+            position_near_bottom_right(win)
             win.present()
 
-    def on_delete_event(_w: Any, _ev: Any) -> bool:
-        win.hide()
-        return True  # Collapse back to tray instead of quitting!
+    def trigger_ai_brief() -> None:
+        toggle_full_window(force_show=True)
+        GLib.timeout_add(250, lambda: (
+            webview.evaluate_javascript("document.getElementById('btnAiBrief')?.click();", -1, None, None, None, None, None),
+            False,
+        )[1])
 
-    def on_key_press(_w: Any, ev: Any) -> bool:
-        if ev.keyval == Gdk.KEY_Escape:
-            win.hide()
-            return True
-        return False
+    def open_raw_md() -> None:
+        hide_menu_popup()
+        subprocess.Popen(["xdg-open", str(get_notes_path())], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    win.connect("delete-event", on_delete_event)
-    win.connect("key-press-event", on_key_press)
+    win.connect("delete-event", lambda *_: (win.hide(), True)[1])
+    win.connect("key-press-event", lambda _w, ev: (win.hide(), True)[1] if ev.keyval == Gdk.KEY_Escape else False)
 
-    indicator = AyatanaAppIndicator3.Indicator.new(
-        "ekkoroot-tray-notes",
-        icon_path,
-        AyatanaAppIndicator3.IndicatorCategory.APPLICATION_STATUS,
-    )
-    indicator.set_status(AyatanaAppIndicator3.IndicatorStatus.ACTIVE)
-    indicator.set_title("EkkoRoot Morning Notes")
+    # 2. Snappy Native Quick-Entry Note Popup (Default Single Left-Click!)
+    quick_win = Gtk.Window(title="Quick Note — EkkoRoot")
+    quick_win.get_style_context().add_class("ekko-popup")
+    quick_win.set_decorated(False)
+    quick_win.set_resizable(False)
+    quick_win.set_default_size(410, 128)
+    quick_win.set_skip_taskbar_hint(True)
+    quick_win.set_keep_above(True)
+    quick_win.set_icon_from_file(icon_path)
 
-    menu = Gtk.Menu()
+    qbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    qbox.set_border_width(12)
 
-    mi_toggle = Gtk.MenuItem(label="☀️ Show / Hide Morning Notes")
-    mi_toggle.connect("activate", toggle_window)
-    menu.append(mi_toggle)
+    qhead = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    qlbl = Gtk.Label(label="⚡ Quick Note (Enter to Save · Esc to Close)")
+    qlbl.get_style_context().add_class("ekko-title")
+    qlbl.set_xalign(0.0)
+    qopen_full = Gtk.Button(label="Full Window ↗")
+    qopen_full.get_style_context().add_class("ekko-menu-btn")
+    qopen_full.connect("clicked", lambda *_: (quick_win.hide(), toggle_full_window(force_show=True)))
+    qhead.pack_start(qlbl, True, True, 0)
+    qhead.pack_end(qopen_full, False, False, 0)
+    qbox.pack_start(qhead, False, False, 0)
 
-    mi_open_md = Gtk.MenuItem(label="📝 Open Raw Morning-Notes.md")
-    mi_open_md.connect("activate", lambda *_: subprocess.Popen(["xdg-open", str(get_notes_path())]))
-    menu.append(mi_open_md)
+    qentry = Gtk.Entry()
+    qentry.set_placeholder_text("Type a quick thought or morning task...")
+    qbox.pack_start(qentry, False, False, 0)
 
-    mi_browser = Gtk.MenuItem(label="🌐 Open in Browser")
-    mi_browser.connect("activate", lambda *_: subprocess.Popen(["xdg-open", url]))
-    menu.append(mi_browser)
+    qfoot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+    qsec = Gtk.ComboBoxText()
+    qboard = Gtk.CheckButton(label="Also post to Board")
+    qsave = Gtk.Button(label="Save")
+    qsave.get_style_context().add_class("ekko-save")
+    qfoot.pack_start(qsec, True, True, 0)
+    qfoot.pack_start(qboard, False, False, 0)
+    qfoot.pack_end(qsave, False, False, 0)
+    qbox.pack_start(qfoot, False, False, 0)
+    quick_win.add(qbox)
 
-    menu.append(Gtk.SeparatorMenuItem())
+    def submit_quick_note(*_args: Any) -> None:
+        txt = qentry.get_text().strip()
+        if not txt:
+            quick_win.hide()
+            return
+        sec = qsec.get_active_text() or "Morning / Today"
+        add_note_item(sec, txt)
+        if qboard.get_active():
+            threading.Thread(target=lambda: post_to_board(txt, kind="todo"), daemon=True).start()
+        qentry.set_text("")
+        quick_win.hide()
+        webview.evaluate_javascript("if (window.refreshAll) refreshAll();", -1, None, None, None, None, None)
 
-    mi_quit = Gtk.MenuItem(label="✕ Quit Tray Notes")
-    mi_quit.connect("activate", lambda *_: Gtk.main_quit())
-    menu.append(mi_quit)
+    qsave.connect("clicked", submit_quick_note)
+    qentry.connect("activate", submit_quick_note)
+    quick_win.connect("key-press-event", lambda _w, ev: (quick_win.hide(), True)[1] if ev.keyval == Gdk.KEY_Escape else False)
+    quick_win.connect("delete-event", lambda *_: (quick_win.hide(), True)[1])
 
-    menu.show_all()
-    indicator.set_menu(menu)
-    indicator.set_secondary_activate_target(mi_toggle)
+    def toggle_quick_entry() -> None:
+        hide_menu_popup()
+        if quick_win.get_visible():
+            quick_win.hide()
+            return
+        cfg = load_config()
+        st = read_notes_state()
+        qsec.remove_all()
+        for s in st["sections"]:
+            qsec.append_text(s["name"])
+        qsec.set_active(0)
+        qboard.set_visible(bool(cfg.get("board_sync_enabled")))
+        qboard.set_active(False)
+        qentry.set_text("")
+        quick_win.show_all()
+        if not cfg.get("board_sync_enabled"):
+            qboard.hide()
+        position_near_bottom_right(quick_win)
+        quick_win.present()
+        qentry.grab_focus()
 
-    def update_indicator_label() -> bool:
-        if unread_ai_count > 0:
-            indicator.set_label(f" {unread_ai_count}", "99")
+    # 3. Wayland-Proof Right-Click Context Menu Window (Same Clean Actions!)
+    menu_win = Gtk.Window(title="EkkoRoot Tray Menu")
+    menu_win.get_style_context().add_class("ekko-popup")
+    menu_win.set_decorated(False)
+    menu_win.set_resizable(False)
+    menu_win.set_skip_taskbar_hint(True)
+    menu_win.set_keep_above(True)
+
+    mbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+    mbox.set_border_width(6)
+
+    def hide_menu_popup() -> None:
+        if menu_win.get_visible():
+            menu_win.hide()
+
+    def add_menu_item(label: str, cb: Any) -> None:
+        b = Gtk.Button(label=label)
+        b.get_style_context().add_class("ekko-menu-btn")
+        b.get_child().set_xalign(0.0)
+        b.connect("clicked", lambda *_: (hide_menu_popup(), cb()))
+        mbox.pack_start(b, False, False, 0)
+
+    add_menu_item("⚡ Quick-Entry Note", toggle_quick_entry)
+    add_menu_item("☀️ Show / Hide Morning Notes", lambda: toggle_full_window())
+    add_menu_item("✨ Ask AI Morning Brief", trigger_ai_brief)
+    add_menu_item("📝 Open Raw Morning-Notes.md", open_raw_md)
+    add_menu_item("🌐 Open in Browser", lambda: subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+    mbox.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 4)
+    add_menu_item("✕ Quit Tray Notes", Gtk.main_quit)
+    menu_win.add(mbox)
+    menu_win.connect("focus-out-event", lambda *_: (menu_win.hide(), False)[1])
+    menu_win.connect("key-press-event", lambda _w, ev: (menu_win.hide(), True)[1] if ev.keyval == Gdk.KEY_Escape else False)
+
+    def show_context_menu(x: int = 0, y: int = 0) -> None:
+        if menu_win.get_visible():
+            menu_win.hide()
+            return
+        menu_win.show_all()
+        position_near_bottom_right(menu_win)
+        menu_win.present()
+
+    # Action dispatcher (reads user-modifiable Settings dynamically!)
+    def run_tray_action(action_name: str) -> None:
+        act = (action_name or "quick_entry").lower()
+        if act == "quick_entry":
+            toggle_quick_entry()
+        elif act == "toggle_full":
+            toggle_full_window()
+        elif act == "open_markdown":
+            open_raw_md()
+        elif act == "ai_brief":
+            trigger_ai_brief()
         else:
-            indicator.set_label("", "")
+            toggle_quick_entry()
+
+    # Single vs. Double Left-Click Detector!
+    click_timer_id = {"id": None}
+
+    def on_tray_left_click() -> None:
+        cfg = load_config()
+        delay_ms = int(cfg.get("tray_double_click_ms") or 280)
+        if click_timer_id["id"] is not None:
+            # Second click within window -> DOUBLE CLICK!
+            GLib.source_remove(click_timer_id["id"])
+            click_timer_id["id"] = None
+            run_tray_action(cfg.get("tray_double_click") or "toggle_full")
+            return
+
+        def fire_single() -> bool:
+            click_timer_id["id"] = None
+            run_tray_action(load_config().get("tray_left_click") or "quick_entry")
+            return False
+
+        click_timer_id["id"] = GLib.timeout_add(delay_ms, fire_single)
+
+    # 4. Register Native KDE StatusNotifierItem on Session D-Bus (with AyatanaAppIndicator3 fallback!)
+    sni_state = {"bus": None, "reg_id": 0, "fallback_ind": None}
+    icon_pixmap = png_to_sni_argb32(icon_path)
+
+    def refresh_sni_tooltip() -> bool:
+        if sni_state["bus"]:
+            try:
+                sni_state["bus"].emit_signal(None, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "NewToolTip", None)
+                sni_state["bus"].emit_signal(None, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "NewStatus", GLib.Variant("(s)", ("NeedsAttention" if unread_ai_count > 0 else "Active",)))
+            except Exception:
+                pass
+        elif sni_state["fallback_ind"]:
+            sni_state["fallback_ind"].set_label(f" {unread_ai_count}" if unread_ai_count > 0 else "", "99")
         return False
 
-    tray_status_callback = lambda: GLib.idle_add(update_indicator_label)
+    def setup_native_sni() -> bool:
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            node_info = Gio.DBusNodeInfo.new_for_xml(SNI_INTROSPECTION_XML)
+            iface_info = node_info.interfaces[0]
+
+            def on_method_call(_conn, _sender, _path, _iface, method, params, invocation):
+                if method == "Activate":
+                    GLib.idle_add(on_tray_left_click)
+                elif method == "SecondaryActivate":
+                    GLib.idle_add(lambda: toggle_full_window())
+                elif method == "ContextMenu":
+                    x, y = params.unpack() if params else (0, 0)
+                    GLib.idle_add(lambda: show_context_menu(x, y))
+                invocation.return_value(None)
+
+            def on_get_prop(_conn, _sender, _path, _iface, prop):
+                if prop == "Category":
+                    return GLib.Variant("s", "ApplicationStatus")
+                if prop == "Id":
+                    return GLib.Variant("s", "ekkoroot-tray-notes")
+                if prop == "Title":
+                    return GLib.Variant("s", "EkkoRoot Morning Notes")
+                if prop == "Status":
+                    return GLib.Variant("s", "NeedsAttention" if unread_ai_count > 0 else "Active")
+                if prop == "IconName":
+                    return GLib.Variant("s", "")
+                if prop == "IconPixmap":
+                    return GLib.Variant("a(iiay)", icon_pixmap)
+                if prop == "ItemIsMenu":
+                    return GLib.Variant("b", False)
+                if prop == "ToolTip":
+                    sub = f"{unread_ai_count} new AI note(s) · Click: Quick Note · Double-click: Full Drawer" if unread_ai_count > 0 else "Click: Quick Note · Double-click: Full Drawer · Right-click: Menu"
+                    return GLib.Variant("(sa(iiay)ss)", ("", [], "EkkoRoot Morning Notes", sub))
+                return None
+
+            reg_id = bus.register_object("/StatusNotifierItem", iface_info, on_method_call, on_get_prop, None)
+            unique_name = bus.get_unique_name()
+            bus.call_sync(
+                "org.kde.StatusNotifierWatcher",
+                "/StatusNotifierWatcher",
+                "org.kde.StatusNotifierWatcher",
+                "RegisterStatusNotifierItem",
+                GLib.Variant("(s)", (unique_name,)),
+                None,
+                Gio.DBusCallFlags.NONE,
+                3000,
+                None,
+            )
+            sni_state["bus"] = bus
+            sni_state["reg_id"] = reg_id
+            print("[EkkoRoot Tray Notes] Native KDE StatusNotifierItem active (1-click, 2-click & right-click ready!)")
+            return True
+        except Exception as e:
+            print(f"[EkkoRoot Tray Notes] Native SNI unavailable ({e}), falling back to AyatanaAppIndicator3")
+            return False
+
+    if not setup_native_sni():
+        gi.require_version("AyatanaAppIndicator3", "0.1")
+        from gi.repository import AyatanaAppIndicator3
+        ind = AyatanaAppIndicator3.Indicator.new("ekkoroot-tray-notes", icon_path, AyatanaAppIndicator3.IndicatorCategory.APPLICATION_STATUS)
+        ind.set_status(AyatanaAppIndicator3.IndicatorStatus.ACTIVE)
+        gtk_menu = Gtk.Menu()
+        for lbl, fn in [
+            ("⚡ Quick-Entry Note", toggle_quick_entry),
+            ("☀️ Show / Hide Morning Notes", lambda: toggle_full_window()),
+            ("📝 Open Raw Morning-Notes.md", open_raw_md),
+            ("✕ Quit Tray Notes", Gtk.main_quit),
+        ]:
+            mi = Gtk.MenuItem(label=lbl)
+            mi.connect("activate", lambda *_, f=fn: f())
+            gtk_menu.append(mi)
+        gtk_menu.show_all()
+        ind.set_menu(gtk_menu)
+        sni_state["fallback_ind"] = ind
+
+    tray_status_callback = lambda: GLib.idle_add(refresh_sni_tooltip)
 
     # Watch Morning-Notes.md for external edits (by Gemmie, Claude, Kate, scripts)
     def poll_file_changes() -> bool:
@@ -801,7 +1118,7 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
 
     if start_open:
         win.show_all()
-        position_near_bottom_right()
+        position_near_bottom_right(win)
 
     Gtk.main()
 

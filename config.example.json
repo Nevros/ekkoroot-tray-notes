@@ -11,5 +11,8 @@
   "ai_endpoint_url": "http://127.0.0.1:11434",
   "ai_model": "qwen3.5:9b",
   "ai_api_key": "",
+  "tray_left_click": "quick_entry",
+  "tray_double_click": "toggle_full",
+  "tray_double_click_ms": 280,
   "theme": "dark"
 }

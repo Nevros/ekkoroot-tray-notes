@@ -220,6 +220,28 @@
           <input id="cAiKey" type="password" placeholder="Optional Bearer key" />
         </label>
       </div>
+      <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
+      <strong style="display:block; color:var(--cyan); font-size:12px; margin-bottom:6px;">🖱️ System Tray Click Behavior</strong>
+      <label class="field">Single Left-Click Action
+        <select id="cLeftClick">
+          <option value="quick_entry">⚡ Quick-Entry Note Popup (Default)</option>
+          <option value="toggle_full">☀️ Show / Hide Full Morning Notes Window</option>
+          <option value="open_markdown">📝 Open Raw Morning-Notes.md</option>
+          <option value="ai_brief">✨ Open &amp; Ask AI Morning Brief</option>
+        </select>
+      </label>
+      <label class="field">Double Left-Click Action
+        <select id="cDoubleClick">
+          <option value="toggle_full">☀️ Show / Hide Full Morning Notes Window (Default)</option>
+          <option value="quick_entry">⚡ Quick-Entry Note Popup</option>
+          <option value="open_markdown">📝 Open Raw Morning-Notes.md</option>
+          <option value="ai_brief">✨ Open &amp; Ask AI Morning Brief</option>
+        </select>
+      </label>
+      <label class="field">Double-Click Window (ms)
+        <input id="cDoubleMs" type="number" min="150" max="800" step="20" value="280" />
+      </label>
+      <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
       <label class="field">Incoming Webhook Token (Optional — protect POST /api/notes on LAN)
         <input id="cApiToken" type="text" placeholder="Leave blank for open localhost access" />
       </label>
@@ -337,6 +359,9 @@ async function loadConfigUI() {
   document.getElementById('cAiUrl').value = CFG.ai_endpoint_url || '';
   document.getElementById('cAiModel').value = CFG.ai_model || '';
   document.getElementById('cAiKey').value = CFG.ai_api_key || '';
+  document.getElementById('cLeftClick').value = CFG.tray_left_click || 'quick_entry';
+  document.getElementById('cDoubleClick').value = CFG.tray_double_click || 'toggle_full';
+  document.getElementById('cDoubleMs').value = CFG.tray_double_click_ms || 280;
   document.getElementById('cApiToken').value = CFG.api_token || '';
   toggleProviderFields();
 }
@@ -434,6 +459,9 @@ document.getElementById('cfgForm').onsubmit = async (e) => {
       ai_endpoint_url: document.getElementById('cAiUrl').value,
       ai_model: document.getElementById('cAiModel').value,
       ai_api_key: document.getElementById('cAiKey').value,
+      tray_left_click: document.getElementById('cLeftClick').value,
+      tray_double_click: document.getElementById('cDoubleClick').value,
+      tray_double_click_ms: Number(document.getElementById('cDoubleMs').value || 280),
       api_token: document.getElementById('cApiToken').value,
     }),
   });

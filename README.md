@@ -6,7 +6,11 @@
 A tiny, **zero-pip-dependency** collapsible taskbar notes drawer for Linux (KDE Plasma, GNOME, XFCE) designed for humans AND any AI agent (local Ollama, Open WebUI, LM Studio, Claude, Gemini CLI, cron scripts, or remote OpenAI-compatible APIs) to share one clean morning checklist.
 
 ## Features
-- **Collapsible System Tray Icon:** Sits quietly on your taskbar; click to pop open or collapse back to the tray (closing the window hides it without stopping the AI listener).
+- **Modifiable System Tray Interactions (Native KDE StatusNotifierItem):**
+  - **Single Left-Click:** Pops open a snappy **Quick-Entry Note** bar (Enter to save & auto-close!).
+  - **Double Left-Click:** Opens/collapses the full collapsible Morning Notes window.
+  - **Right-Click:** Full tray context menu.
+  - All tray click actions + double-click timing are customizable right inside `⚙️ Settings`!
 - **Plain Markdown First (`~/Documents/Morning-Notes.md`):** Editable in the taskbar popup, in Kate/Obsidian/VS Code, OR directly by any local AI CLI — auto-reloads live!
 - **Universal Incoming AI Webhook (`http://127.0.0.1:8765`):** Any self-hosted AI, local agent, or automation script can read or push notes via simple JSON HTTP calls (with optional Bearer token protection).
 - **Universal Outgoing AI Brief (`✨ Brief`):** Connect to **Local AI CLIs** (`agy -p`, `claude -p`, `gemini -p`), **Ollama** (`/api/chat`), OR **any OpenAI-compatible endpoint** (`/v1/chat/completions` — Open WebUI, Strata, LM Studio, vLLM, Groq, OpenRouter, etc.) to summarize and prioritize your morning list — with 1-click **`+ Save to Notes`**!
