@@ -153,7 +153,8 @@
   <div id="viewNotes">
     <form class="add-bar" id="addForm">
       <div class="row">
-        <input id="inpText" type="text" placeholder="Add a morning note or reminder..." style="flex:1;" autocomplete="off" />
+        <input id="inpText" type="text" placeholder="Add a morning note or dictate with 🎙️..." style="flex:1;" autocomplete="off" />
+        <button class="btn cyan" type="button" id="btnMic" title="Voice Dictation (Local CPU Whisper)">🎙️</button>
         <button class="btn gold" type="submit">+ Add</button>
       </div>
       <div class="row" style="justify-content:space-between; font-size:11px; color:var(--muted);">
@@ -225,6 +226,7 @@
       <label class="field">Single Left-Click Action
         <select id="cLeftClick">
           <option value="quick_entry">⚡ Quick-Entry Note Popup (Default)</option>
+          <option value="voice_note">🎙️ Instant Voice Dictation Note</option>
           <option value="toggle_full">☀️ Show / Hide Full Morning Notes Window</option>
           <option value="open_markdown">📝 Open Raw Morning-Notes.md</option>
           <option value="ai_brief">✨ Open &amp; Ask AI Morning Brief</option>
@@ -234,12 +236,27 @@
         <select id="cDoubleClick">
           <option value="toggle_full">☀️ Show / Hide Full Morning Notes Window (Default)</option>
           <option value="quick_entry">⚡ Quick-Entry Note Popup</option>
+          <option value="voice_note">🎙️ Instant Voice Dictation Note</option>
           <option value="open_markdown">📝 Open Raw Morning-Notes.md</option>
           <option value="ai_brief">✨ Open &amp; Ask AI Morning Brief</option>
         </select>
       </label>
       <label class="field">Double-Click Window (ms)
         <input id="cDoubleMs" type="number" min="150" max="800" step="20" value="280" />
+      </label>
+      <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
+      <strong style="display:block; color:var(--cyan); font-size:12px; margin-bottom:6px;">🎙️ Voice Dictation (100% Local CPU or Remote Whisper)</strong>
+      <label class="field">Speech-to-Text Engine
+        <select id="cSttProvider">
+          <option value="faster_whisper">Local faster-whisper (CPU int8 — 0 VRAM, private)</option>
+          <option value="openai_whisper">OpenAI-Compatible Whisper Endpoint (/v1/audio/transcriptions)</option>
+        </select>
+      </label>
+      <label class="field">Whisper Model (e.g. tiny.en, base.en, small.en)
+        <input id="cSttModel" type="text" placeholder="base.en" />
+      </label>
+      <label class="field">Custom Whisper Endpoint URL (only if using Remote Whisper)
+        <input id="cSttUrl" type="text" placeholder="Optional — e.g. http://127.0.0.1:8000" />
       </label>
       <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
       <label class="field">Incoming Webhook Token (Optional — protect POST /api/notes on LAN)
@@ -362,6 +379,9 @@ async function loadConfigUI() {
   document.getElementById('cLeftClick').value = CFG.tray_left_click || 'quick_entry';
   document.getElementById('cDoubleClick').value = CFG.tray_double_click || 'toggle_full';
   document.getElementById('cDoubleMs').value = CFG.tray_double_click_ms || 280;
+  document.getElementById('cSttProvider').value = CFG.stt_provider || 'faster_whisper';
+  document.getElementById('cSttModel').value = CFG.stt_model || 'base.en';
+  document.getElementById('cSttUrl').value = CFG.stt_endpoint_url || '';
   document.getElementById('cApiToken').value = CFG.api_token || '';
   toggleProviderFields();
 }
@@ -377,6 +397,35 @@ window.delNote = async (id) => {
 window.boardStatus = async (id, status) => {
   await fetch(`/api/board/${id}`, { method: 'PATCH', headers: HDR, body: JSON.stringify({ status }) });
   loadBoard();
+};
+
+let VOICE_REC = false;
+document.getElementById('btnMic').onclick = async () => {
+  const btn = document.getElementById('btnMic');
+  const inp = document.getElementById('inpText');
+  if (!VOICE_REC) {
+    const res = await fetch('/api/voice/start', { method: 'POST', headers: HDR, body: '{}' }).then(r => r.json());
+    if (!res.ok) { inp.placeholder = '⚠️ ' + (res.error || 'Mic error'); return; }
+    VOICE_REC = true;
+    btn.className = 'btn red';
+    btn.textContent = '⏹️';
+    inp.placeholder = '🎙️ Listening... click ⏹️ when done speaking';
+  } else {
+    VOICE_REC = false;
+    btn.className = 'btn';
+    btn.textContent = '⏳';
+    inp.placeholder = '⏳ Transcribing locally on CPU...';
+    const res = await fetch('/api/voice/stop', { method: 'POST', headers: HDR, body: '{}' }).then(r => r.json());
+    btn.className = 'btn cyan';
+    btn.textContent = '🎙️';
+    inp.placeholder = 'Add a morning note or dictate with 🎙️...';
+    if (res.ok && res.text) {
+      inp.value = (inp.value.trim() + ' ' + res.text).trim();
+      inp.focus();
+    } else if (!res.ok) {
+      inp.placeholder = '⚠️ ' + (res.error || 'Dictation failed');
+    }
+  }
 };
 
 document.getElementById('addForm').onsubmit = async (e) => {
@@ -462,6 +511,9 @@ document.getElementById('cfgForm').onsubmit = async (e) => {
       tray_left_click: document.getElementById('cLeftClick').value,
       tray_double_click: document.getElementById('cDoubleClick').value,
       tray_double_click_ms: Number(document.getElementById('cDoubleMs').value || 280),
+      stt_provider: document.getElementById('cSttProvider').value,
+      stt_model: document.getElementById('cSttModel').value || 'base.en',
+      stt_endpoint_url: document.getElementById('cSttUrl').value,
       api_token: document.getElementById('cApiToken').value,
     }),
   });

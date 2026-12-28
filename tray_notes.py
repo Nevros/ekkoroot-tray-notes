@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -56,14 +57,20 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "ai_model": "qwen3.5:9b",
     "ai_api_key": "",
     "ai_cli_cmd": "agy -p --output-format text --disable-slash-commands --print-timeout 60s",
-    "tray_left_click": "quick_entry",       # 'quick_entry' | 'toggle_full' | 'open_markdown' | 'ai_brief'
-    "tray_double_click": "toggle_full",     # 'toggle_full' | 'quick_entry' | 'open_markdown' | 'ai_brief'
+    "tray_left_click": "quick_entry",       # 'quick_entry' | 'toggle_full' | 'open_markdown' | 'ai_brief' | 'voice_note'
+    "tray_double_click": "toggle_full",     # 'toggle_full' | 'quick_entry' | 'open_markdown' | 'ai_brief' | 'voice_note'
     "tray_double_click_ms": 280,
+    "stt_provider": "faster_whisper",       # 'faster_whisper' | 'openai_whisper'
+    "stt_python": "",                       # Python binary with faster-whisper (auto-detected if blank)
+    "stt_model": "base.en",
+    "stt_endpoint_url": "",                 # Optional OpenAI-compatible /v1/audio/transcriptions URL
     "theme": "dark",
 }
 
 file_lock = threading.RLock()
 config_lock = threading.RLock()
+voice_lock = threading.RLock()
+voice_state: dict[str, Any] = {"proc": None, "wav": "/tmp/ekkoroot_voice.wav", "recording": False}
 unread_ai_count = 0
 last_seen_mtime = 0.0
 tray_status_callback = None
@@ -464,6 +471,110 @@ def notify_tray_badge() -> None:
             pass
 
 
+# === LOCAL VOICE DICTATION (PIPEWIRE / ALSA + CPU FASTER-WHISPER OR OPENAI WHISPER API) ===
+def find_stt_python(cfg: dict[str, Any]) -> str:
+    custom = os.path.expanduser((cfg.get("stt_python") or "").strip())
+    if custom and Path(custom).is_file():
+        return custom
+    for cand in (
+        Path.home() / "open-webui-env" / "venv" / "bin" / "python3",
+        Path.home() / "rembg-env" / "bin" / "python3",
+        Path(sys.executable),
+    ):
+        if cand.is_file():
+            return str(cand)
+    return sys.executable
+
+
+def start_voice_recording() -> dict[str, Any]:
+    with voice_lock:
+        if voice_state["recording"] and voice_state["proc"] is not None:
+            return {"ok": True, "recording": True}
+        wav = voice_state["wav"]
+        try:
+            Path(wav).unlink(missing_ok=True)
+        except Exception:
+            pass
+
+        if shutil.which("pw-record"):
+            cmd = ["pw-record", "--rate", "16000", "--channels", "1", "--format", "s16", wav]
+        elif shutil.which("parecord"):
+            cmd = ["parecord", "--rate=16000", "--channels=1", "--format=s16le", "--file-format=wav", wav]
+        elif shutil.which("arecord"):
+            cmd = ["arecord", "-f", "S16_LE", "-r", "16000", "-c", "1", "-t", "wav", wav]
+        else:
+            return {"ok": False, "error": "No Linux mic recorder found (install pipewire-utils / alsa-utils)"}
+
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        voice_state["proc"] = proc
+        voice_state["recording"] = True
+        return {"ok": True, "recording": True, "recorder": cmd[0]}
+
+
+def stop_voice_and_transcribe() -> dict[str, Any]:
+    with voice_lock:
+        proc = voice_state.get("proc")
+        wav = voice_state["wav"]
+        voice_state["proc"] = None
+        voice_state["recording"] = False
+
+    if proc is not None:
+        try:
+            proc.send_signal(signal.SIGINT)
+            proc.wait(timeout=3)
+        except Exception:
+            try:
+                proc.terminate()
+                proc.wait(timeout=2)
+            except Exception:
+                proc.kill()
+
+    wav_path = Path(wav)
+    if not wav_path.exists() or wav_path.stat().st_size < 1000:
+        return {"ok": False, "error": "No audio captured — check your microphone input"}
+
+    cfg = load_config()
+    provider = (cfg.get("stt_provider") or "faster_whisper").lower()
+    model = (cfg.get("stt_model") or "base.en").strip()
+
+    if provider == "openai_whisper" and (cfg.get("stt_endpoint_url") or "").strip():
+        try:
+            # Lightweight multipart/form-data upload using stdlib only
+            url = cfg["stt_endpoint_url"].rstrip("/")
+            if not url.endswith("/audio/transcriptions"):
+                url = f"{url}/v1/audio/transcriptions"
+            boundary = "----EkkoRootVoiceBoundary987654"
+            audio_bytes = wav_path.read_bytes()
+            parts = [
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n{model}\r\n".encode(),
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"note.wav\"\r\nContent-Type: audio/wav\r\n\r\n".encode()
+                + audio_bytes + b"\r\n",
+                f"--{boundary}--\r\n".encode(),
+            ]
+            body = b"".join(parts)
+            hdrs = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+            if (cfg.get("ai_api_key") or "").strip():
+                hdrs["Authorization"] = f"Bearer {cfg['ai_api_key'].strip()}"
+            req = urllib.request.Request(url, data=body, headers=hdrs, method="POST")
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            return {"ok": True, "text": (data.get("text") or "").strip(), "model": model}
+        except Exception as e:
+            return {"ok": False, "error": f"Whisper API error: {e}"}
+
+    stt_py = find_stt_python(cfg)
+    helper = str(APP_DIR / "stt_helper.py")
+    try:
+        res = subprocess.run([stt_py, helper, str(wav_path), model], capture_output=True, text=True, timeout=120)
+        lines = [ln.strip() for ln in (res.stdout or "").splitlines() if ln.strip().startswith("{")]
+        if lines:
+            return json.loads(lines[-1])
+        err = (res.stderr or res.stdout or "Unknown STT failure").strip()[:300]
+        return {"ok": False, "error": err}
+    except Exception as e:
+        return {"ok": False, "error": f"Voice transcription error: {e}"}
+
+
 # === LOCAL HTTP API & WEB UI SERVER ===
 class NotesRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args: Any) -> None:
@@ -614,6 +725,16 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
             prompt = str(body.get("prompt") or "Give me a short, encouraging morning brief & top 3 priorities from my notes!").strip()
             res = ask_configured_ai(prompt, add_as_note=bool(body.get("add_as_note", False)))
             self._send_json(200 if res.get("ok") else 502, res)
+            return
+
+        if path == "/api/voice/start":
+            res = start_voice_recording()
+            self._send_json(200 if res.get("ok") else 500, res)
+            return
+
+        if path == "/api/voice/stop":
+            res = stop_voice_and_transcribe()
+            self._send_json(200 if res.get("ok") else 500, res)
             return
 
         self._send_json(404, {"ok": False, "error": "Not found"})
@@ -882,16 +1003,57 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
     qentry.set_placeholder_text("Type a quick thought or morning task...")
     qbox.pack_start(qentry, False, False, 0)
 
-    qfoot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+    qfoot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
     qsec = Gtk.ComboBoxText()
-    qboard = Gtk.CheckButton(label="Also post to Board")
+    qboard = Gtk.CheckButton(label="Board")
+    qmic = Gtk.Button(label="🎙️")
+    qmic.set_tooltip_text("Click to record voice dictation (click again to transcribe)")
+    qmic.get_style_context().add_class("ekko-menu-btn")
     qsave = Gtk.Button(label="Save")
     qsave.get_style_context().add_class("ekko-save")
     qfoot.pack_start(qsec, True, True, 0)
     qfoot.pack_start(qboard, False, False, 0)
     qfoot.pack_end(qsave, False, False, 0)
+    qfoot.pack_end(qmic, False, False, 0)
     qbox.pack_start(qfoot, False, False, 0)
     quick_win.add(qbox)
+
+    qvoice_on = {"active": False}
+
+    def toggle_quick_mic(*_args: Any) -> None:
+        if not qvoice_on["active"]:
+            res = start_voice_recording()
+            if not res.get("ok"):
+                qentry.set_placeholder_text(res.get("error", "Mic unavailable"))
+                return
+            qvoice_on["active"] = True
+            qmic.set_label("⏹️ Rec...")
+            qlbl.set_text("🎙️ Listening... click ⏹️ when done speaking")
+        else:
+            qvoice_on["active"] = False
+            qmic.set_label("⏳")
+            qlbl.set_text("⏳ Transcribing locally on CPU...")
+
+            def _worker() -> None:
+                res = stop_voice_and_transcribe()
+
+                def _apply() -> bool:
+                    qmic.set_label("🎙️")
+                    qlbl.set_text("⚡ Quick Note (Enter to Save · Esc to Close)")
+                    if res.get("ok") and res.get("text"):
+                        cur = qentry.get_text().strip()
+                        qentry.set_text((cur + " " + res["text"]).strip())
+                        qentry.grab_focus()
+                        qentry.set_position(-1)
+                    elif not res.get("ok"):
+                        qlbl.set_text(f"⚠️ {res.get('error', 'Dictation failed')[:50]}")
+                    return False
+
+                GLib.idle_add(_apply)
+
+            threading.Thread(target=_worker, daemon=True).start()
+
+    qmic.connect("clicked", toggle_quick_mic)
 
     def submit_quick_note(*_args: Any) -> None:
         txt = qentry.get_text().strip()
@@ -978,6 +1140,11 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
         act = (action_name or "quick_entry").lower()
         if act == "quick_entry":
             toggle_quick_entry()
+        elif act == "voice_note":
+            if not quick_win.get_visible():
+                toggle_quick_entry()
+            if not qvoice_on["active"]:
+                toggle_quick_mic()
         elif act == "toggle_full":
             toggle_full_window()
         elif act == "open_markdown":
@@ -1126,6 +1293,7 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="EkkoRoot Tray Notes — Collapsible Taskbar Notes & AI Listener")
     parser.add_argument("--headless", action="store_true", help="Run HTTP AI/Notes API without GTK tray window")
+    parser.add_argument("--foreground", action="store_true", help="Stay attached to terminal instead of detaching")
     parser.add_argument("--open", action="store_true", help="Open the notes drawer immediately on launch")
     parser.add_argument("--port", type=int, default=0, help="Override HTTP listen port")
     args = parser.parse_args()

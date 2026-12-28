@@ -14,5 +14,9 @@
   "tray_left_click": "quick_entry",
   "tray_double_click": "toggle_full",
   "tray_double_click_ms": 280,
+  "stt_provider": "faster_whisper",
+  "stt_python": "",
+  "stt_model": "base.en",
+  "stt_endpoint_url": "",
   "theme": "dark"
 }

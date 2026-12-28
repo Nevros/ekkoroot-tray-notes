@@ -11,6 +11,7 @@ A tiny, **zero-pip-dependency** collapsible taskbar notes drawer for Linux (KDE 
   - **Double Left-Click:** Opens/collapses the full collapsible Morning Notes window.
   - **Right-Click:** Full tray context menu.
   - All tray click actions + double-click timing are customizable right inside `⚙️ Settings`!
+- **100% Local Privacy-First Voice Dictation (`🎙️`):** Built right into both the 1-click Quick-Entry bar and full drawer using PipeWire (`pw-record`) + CPU-only `faster-whisper` (`0 MB` GPU VRAM!) — or point it at any OpenAI-compatible Whisper endpoint.
 - **Plain Markdown First (`~/Documents/Morning-Notes.md`):** Editable in the taskbar popup, in Kate/Obsidian/VS Code, OR directly by any local AI CLI — auto-reloads live!
 - **Universal Incoming AI Webhook (`http://127.0.0.1:8765`):** Any self-hosted AI, local agent, or automation script can read or push notes via simple JSON HTTP calls (with optional Bearer token protection).
 - **Universal Outgoing AI Brief (`✨ Brief`):** Connect to **Local AI CLIs** (`agy -p`, `claude -p`, `gemini -p`), **Ollama** (`/api/chat`), OR **any OpenAI-compatible endpoint** (`/v1/chat/completions` — Open WebUI, Strata, LM Studio, vLLM, Groq, OpenRouter, etc.) to summarize and prioritize your morning list — with 1-click **`+ Save to Notes`**!
