@@ -813,7 +813,9 @@ SNI_INTROSPECTION_XML = """
     <property name="Title" type="s" access="read"/>
     <property name="Status" type="s" access="read"/>
     <property name="IconName" type="s" access="read"/>
+    <property name="IconThemePath" type="s" access="read"/>
     <property name="IconPixmap" type="a(iiay)" access="read"/>
+    <property name="WindowId" type="u" access="read"/>
     <property name="ItemIsMenu" type="b" access="read"/>
     <property name="ToolTip" type="(sa(iiay)ss)" access="read"/>
     <method name="ContextMenu">
@@ -873,6 +875,7 @@ def png_to_sni_argb32(png_path: str) -> list[tuple[int, int, bytes]]:
 def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
     global tray_status_callback, unread_ai_count
     import gi
+    gi.require_version("Gdk", "3.0")
     gi.require_version("Gtk", "3.0")
     gi.require_version("WebKit2", "4.1")
     from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2
@@ -1215,9 +1218,13 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
                 if prop == "Status":
                     return GLib.Variant("s", "NeedsAttention" if unread_ai_count > 0 else "Active")
                 if prop == "IconName":
-                    return GLib.Variant("s", "")
+                    return GLib.Variant("s", "ekkoroot-icon-64")
+                if prop == "IconThemePath":
+                    return GLib.Variant("s", str(ASSETS_DIR))
                 if prop == "IconPixmap":
                     return GLib.Variant("a(iiay)", icon_pixmap)
+                if prop == "WindowId":
+                    return GLib.Variant("u", 0)
                 if prop == "ItemIsMenu":
                     return GLib.Variant("b", False)
                 if prop == "ToolTip":
