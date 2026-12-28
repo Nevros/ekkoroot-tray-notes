@@ -51,7 +51,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "api_token": "",
     "board_sync_enabled": False,
     "board_url": "",
-    "board_author": "Echo",
+    "board_author": "User",
     "ai_provider": "ollama",  # 'cli' | 'ollama' | 'openai'
     "ai_endpoint_url": "http://127.0.0.1:11434",
     "ai_model": "qwen3.5:9b",
