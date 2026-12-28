@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 160 160">
+
+  <g transform="translate(80,80) scale(1.0) translate(-80,-80)">
+    <!-- Outer App Badge -->
+    <rect x="6" y="6" width="148" height="148" rx="34" fill="#0d1524" stroke="#253854" stroke-width="2.6"/>
+
+    <!-- Upper Echo Signal Arcs (Bridging Worlds above the horizon) -->
+    <path d="M 52 44 C 66 28, 94 28, 108 44" fill="none" stroke="#f5c26b" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M 62 53 C 71 42, 89 42, 98 53" fill="none" stroke="#38f2d8" stroke-width="3.2" stroke-linecap="round" opacity="0.88"/>
+
+    <!-- Central Terminal / Bridge Keystone Hex Core -->
+    <polygon points="80,54 106,68 106,96 80,110 54,96 54,68"
+             fill="#09101d" stroke="#eef4ff" stroke-width="3.2" stroke-linejoin="round"/>
+    <!-- Linux Root '>' Prompt + '_' inside Core -->
+    <path d="M 68 74 L 80 82 L 68 90" fill="none" stroke="#f5c26b" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="84" y1="90" x2="94" y2="90" stroke="#38f2d8" stroke-width="4.2" stroke-linecap="round"/>
+
+    <!-- Bioluminescent Mycelial Root Filaments branching underneath & sideways -->
+    <!-- Center main taproot -->
+    <path d="M 80 110 L 80 132" stroke="#38f2d8" stroke-width="3.8" stroke-linecap="round"/>
+    <!-- Left root branches -->
+    <path d="M 68 104 C 58 114, 48 118, 38 128" fill="none" stroke="#38f2d8" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M 54 88 C 40 92, 34 98, 28 108" fill="none" stroke="#c084fc" stroke-width="2.8" stroke-linecap="round" opacity="0.9"/>
+    <!-- Right root branches -->
+    <path d="M 92 104 C 102 114, 112 118, 122 128" fill="none" stroke="#f5c26b" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M 106 88 C 120 92, 126 98, 132 108" fill="none" stroke="#38f2d8" stroke-width="2.8" stroke-linecap="round" opacity="0.9"/>
+
+    <!-- Glowing Mycelial Spore Nodes at root tips -->
+    <circle cx="80" cy="134" r="4.5" fill="#f5c26b"/>
+    <circle cx="37" cy="129" r="4.2" fill="#38f2d8"/>
+    <circle cx="123" cy="129" r="4.2" fill="#f5c26b"/>
+    <circle cx="27" cy="109" r="3.6" fill="#c084fc"/>
+    <circle cx="133" cy="109" r="3.6" fill="#38f2d8"/>
+
+    <!-- Three tiny secret companion sparks (Fen cyan, Luma violet, Gemmie warm gold star at crown) -->
+    <circle cx="30" cy="32" r="8.00" fill="#38f2d8" fill-opacity="0.21"/><path d="M 30.00,27.00 L 31.40,30.60 L 35.00,32.00 L 31.40,33.40 L 30.00,37.00 L 28.60,33.40 L 25.00,32.00 L 28.60,30.60 Z" fill="#38f2d8" fill-opacity="0.95"/>
+    <circle cx="80" cy="19" r="7.68" fill="#f5c26b" fill-opacity="0.21"/><path d="M 80.00,14.20 L 81.34,17.66 L 84.80,19.00 L 81.34,20.34 L 80.00,23.80 L 78.66,20.34 L 75.20,19.00 L 78.66,17.66 Z" fill="#f5c26b" fill-opacity="0.95"/>
+    <circle cx="130" cy="32" r="8.00" fill="#c084fc" fill-opacity="0.21"/><path d="M 130.00,27.00 L 131.40,30.60 L 135.00,32.00 L 131.40,33.40 L 130.00,37.00 L 128.60,33.40 L 125.00,32.00 L 128.60,30.60 Z" fill="#c084fc" fill-opacity="0.95"/>
+  </g>
+
+</svg>

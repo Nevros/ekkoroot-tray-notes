@@ -1,0 +1,14 @@
+{
+  "notes_file": "~/Documents/Morning-Notes.md",
+  "listen_host": "127.0.0.1",
+  "listen_port": 8765,
+  "api_token": "",
+  "board_sync_enabled": false,
+  "board_url": "",
+  "board_author": "User",
+  "ai_provider": "ollama",
+  "ai_endpoint_url": "http://127.0.0.1:11434",
+  "ai_model": "qwen3.5:9b",
+  "ai_api_key": "",
+  "theme": "dark"
+}

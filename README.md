@@ -1,0 +1,43 @@
+# EkkoRoot Tray Notes
+*Crafted by **EkkoRoot Works** — Unseen Roots Bridging Worlds, Servers & Community Tools*
+
+![EkkoRoot Works](assets/ekkoroot-banner.png)
+
+A tiny, **zero-pip-dependency** collapsible taskbar notes drawer for Linux (KDE Plasma, GNOME, XFCE) designed for humans AND any AI agent (local Ollama, Open WebUI, LM Studio, Claude, Gemini CLI, cron scripts, or remote OpenAI-compatible APIs) to share one clean morning checklist.
+
+## Features
+- **Collapsible System Tray Icon:** Sits quietly on your taskbar; click to pop open or collapse back to the tray (closing the window hides it without stopping the AI listener).
+- **Plain Markdown First (`~/Documents/Morning-Notes.md`):** Editable in the taskbar popup, in Kate/Obsidian/VS Code, OR directly by any local AI CLI — auto-reloads live!
+- **Universal Incoming AI Webhook (`http://127.0.0.1:8765`):** Any self-hosted AI, local agent, or automation script can read or push notes via simple JSON HTTP calls (with optional Bearer token protection).
+- **Universal Outgoing AI Brief (`✨ Brief`):** Connect to **Ollama** (`/api/chat`) OR **any OpenAI-compatible endpoint** (`/v1/chat/completions` — Open WebUI, Strata, LM Studio, vLLM, Groq, OpenRouter, etc.) to summarize and prioritize your morning list.
+- **Optional Remote Board Sync:** Sync two-way with a self-hosted wallboard API (like Astral Sanctuary Command Board) so your desktop taskbar and wallboard share live status.
+
+## Quick Start (Linux)
+Requires system Python 3 + GTK3 / AyatanaAppIndicator3 / WebKit2GTK (pre-installed on most KDE/Arch/CachyOS/Ubuntu/Fedora desktops):
+
+```bash
+git clone https://github.com/Nevros/ekkoroot-tray-notes.git
+cd ekkoroot-tray-notes
+chmod +x start.sh install-autostart.sh
+./start.sh --open
+```
+
+To start automatically every time you log in:
+```bash
+./install-autostart.sh
+```
+
+## Letting Any AI Add Morning Notes
+Any AI tool, local LLM function call, or shell script can push a note straight to your taskbar:
+
+```bash
+curl -X POST http://127.0.0.1:8765/api/notes \
+  -H "Content-Type: application/json" \
+  -d '{"author":"Gemmie","section":"From Gemmie & AI","text":"Check BoothHop seller feedback!"}'
+```
+
+Read your current checklist as JSON or raw Markdown:
+```bash
+curl http://127.0.0.1:8765/api/notes
+curl "http://127.0.0.1:8765/api/notes?format=markdown"
+```

@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EkkoRoot Morning Notes</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/ekkoroot-icon.svg" />
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a30;
+      --surface: #0a1020;
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #eef4ff;
+      --muted: #94a3b8;
+      --gold: #f5c26b;
+      --cyan: #38f2d8;
+      --violet: #c084fc;
+      --green: #22c55e;
+      --red: #ef4444;
+    }
+    body.light {
+      --bg: #f1f5f9;
+      --panel: #ffffff;
+      --surface: #f8fafc;
+      --border: rgba(15, 23, 42, 0.14);
+      --text: #0f172a;
+      --muted: #475569;
+      --gold: #b45309;
+      --cyan: #0e7490;
+      --violet: #6d28d9;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: Inter, system-ui, -apple-system, Segoe UI, sans-serif;
+      font-size: 13px;
+    }
+    .app { display: flex; flex-direction: column; height: 100vh; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 7px; font-weight: 800; font-size: 13.5px; }
+    .brand img { width: 24px; height: 24px; border-radius: 6px; }
+    .brand span { color: var(--gold); }
+    .row { display: flex; align-items: center; gap: 5px; }
+    .btn {
+      background: var(--surface); color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 4px 8px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    }
+    .btn:hover { border-color: var(--cyan); }
+    .btn.gold { background: rgba(245, 194, 107, 0.16); border-color: var(--gold); color: var(--gold); }
+    .btn.cyan { background: rgba(56, 242, 216, 0.14); border-color: var(--cyan); color: var(--cyan); }
+    .btn.violet { background: rgba(192, 132, 252, 0.16); border-color: var(--violet); color: var(--violet); }
+    .btn.green { background: rgba(34, 197, 94, 0.16); border-color: var(--green); color: var(--green); }
+    .btn.red { background: rgba(239, 68, 68, 0.14); border-color: var(--red); color: var(--red); }
+
+    .add-bar {
+      display: flex; flex-direction: column; gap: 6px;
+      padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    input, select, textarea {
+      background: var(--surface); color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 6px 8px; font-size: 12.5px; font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--cyan); }
+
+    .scroll { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 9px; }
+
+    details.sec {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+    }
+    details.sec summary {
+      list-style: none; cursor: pointer; padding: 8px 11px;
+      display: flex; align-items: center; justify-content: space-between;
+      font-weight: 800; font-size: 12.5px; color: var(--gold); user-select: none;
+    }
+    details.sec summary::-webkit-details-marker { display: none; }
+    details.sec[open] summary { border-bottom: 1px solid var(--border); }
+    .pill {
+      font-size: 10.5px; padding: 1px 7px; border-radius: 999px;
+      background: rgba(56, 242, 216, 0.15); color: var(--cyan); font-weight: 700;
+    }
+    .sec-body { padding: 6px 8px; display: flex; flex-direction: column; gap: 5px; }
+
+    .item {
+      display: flex; align-items: flex-start; gap: 7px;
+      padding: 6px 7px; border-radius: 8px; background: var(--surface);
+      border: 1px solid transparent;
+    }
+    .item:hover { border-color: var(--border); }
+    .item.done .item-text { text-decoration: line-through; opacity: 0.55; }
+    .item input[type=checkbox] { margin-top: 2px; width: 15px; height: 15px; accent-color: var(--cyan); cursor: pointer; }
+    .item-text { flex: 1; line-height: 1.38; word-break: break-word; }
+    .author-tag {
+      font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 5px; margin-right: 4px;
+      background: rgba(192, 132, 252, 0.2); color: var(--violet);
+    }
+    .del-btn {
+      background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0 3px;
+    }
+    .del-btn:hover { color: var(--red); }
+
+    .board-card {
+      padding: 7px 8px; border-radius: 8px; background: var(--surface);
+      border: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px;
+    }
+    .ai-box {
+      padding: 8px 10px; border-radius: 9px; background: rgba(192, 132, 252, 0.1);
+      border: 1px solid rgba(192, 132, 252, 0.45); font-size: 12px; white-space: pre-wrap; line-height: 1.45;
+    }
+    .hidden { display: none !important; }
+    .field { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); margin-bottom: 8px; }
+    code { font-family: ui-monospace, monospace; font-size: 11px; color: var(--cyan); }
+    .footer {
+      padding: 6px 10px; background: var(--panel); border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <img src="/assets/ekkoroot-icon.svg" alt="EkkoRoot" />
+      <div>Morning<span>Notes</span></div>
+    </div>
+    <div class="row">
+      <button class="btn violet" id="btnAiBrief" title="Ask configured AI for a Morning Brief">✨ Brief</button>
+      <button class="btn" id="btnRefresh" title="Sync file & Board">↻</button>
+      <button class="btn" id="btnTheme" title="Toggle Light/Dark">☀️</button>
+      <button class="btn" id="btnSettings" title="AI Endpoint & Sync Settings">⚙️</button>
+    </div>
+  </header>
+
+  <!-- Main Notes View -->
+  <div id="viewNotes" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+    <form class="add-bar" id="addForm">
+      <div class="row">
+        <input id="inpText" type="text" placeholder="Add a morning note or reminder..." style="flex:1;" autocomplete="off" />
+        <button class="btn gold" type="submit">+ Add</button>
+      </div>
+      <div class="row" style="justify-content:space-between; font-size:11px; color:var(--muted);">
+        <select id="selSection" style="padding:3px 6px; font-size:11.5px;"></select>
+        <label class="row" id="chkBoardWrap" style="cursor:pointer;">
+          <input type="checkbox" id="chkPostBoard" style="width:auto;" /> Also post to Board
+        </label>
+      </div>
+    </form>
+
+    <div class="scroll" id="scrollArea">
+      <div id="aiReplyBox" class="ai-box hidden"></div>
+      <div id="sectionsWrap" style="display:flex; flex-direction:column; gap:8px;"></div>
+
+      <!-- Collapsible Synced Sanctuary Board Section -->
+      <details class="sec" id="boardSection">
+        <summary>
+          <span>📋 Sanctuary Board Sync</span>
+          <span class="pill" id="boardPill">Checking...</span>
+        </summary>
+        <div class="sec-body" id="boardList"></div>
+      </details>
+    </div>
+  </div>
+
+  <!-- Settings & Universal AI Endpoint Panel -->
+  <div id="viewSettings" class="scroll hidden">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <strong style="color:var(--gold); font-size:14px;">⚙️ Sync &amp; Universal AI Endpoints</strong>
+      <button class="btn cyan" id="btnBackNotes">← Back</button>
+    </div>
+
+    <form id="cfgForm" style="margin-top:6px;">
+      <label class="field">Markdown Notes File Path
+        <input id="cNotesFile" type="text" />
+      </label>
+      <label class="field">
+        <span><input id="cBoardOn" type="checkbox" style="width:auto; vertical-align:middle;" /> Enable Remote Board Sync (e.g. Bifrost Sanctuary Board)</span>
+      </label>
+      <label class="field">Board Base URL
+        <input id="cBoardUrl" type="text" placeholder="http://192.168.1.155:8686" />
+      </label>
+      <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
+      <label class="field">AI Provider (for ✨ Brief button — self-hosted or remote)
+        <select id="cAiProvider">
+          <option value="ollama">Ollama (/api/chat — local, RedMagic, LAN)</option>
+          <option value="openai">OpenAI-Compatible (/v1/chat/completions — Open WebUI, Strata, LM Studio, Cloud)</option>
+        </select>
+      </label>
+      <label class="field">AI Endpoint Base URL
+        <input id="cAiUrl" type="text" placeholder="http://127.0.0.1:11434" />
+      </label>
+      <label class="field">AI Model Name
+        <input id="cAiModel" type="text" placeholder="qwen3.5:9b" />
+      </label>
+      <label class="field">AI API Key (Optional — only if remote/Open WebUI requires one)
+        <input id="cAiKey" type="password" placeholder="Optional Bearer key" />
+      </label>
+      <label class="field">Incoming Webhook Token (Optional — protect POST /api/notes on LAN)
+        <input id="cApiToken" type="text" placeholder="Leave blank for open localhost access" />
+      </label>
+      <button class="btn gold" type="submit" style="width:100%; padding:7px;">💾 Save Settings</button>
+    </form>
+
+    <div style="margin-top:8px; padding:9px; border:1px solid var(--border); border-radius:9px; background:var(--panel);">
+      <strong style="color:var(--cyan); font-size:12px;">🔌 Any AI / Agent Can Push Notes Here:</strong>
+      <div style="font-size:11px; color:var(--muted); margin-top:4px; line-height:1.45;">
+        POST to <code>http://127.0.0.1:8765/api/notes</code>:<br/>
+        <code>{"author":"Luma","section":"From Gemmie &amp; AI","text":"Check BoothHop feedback!"}</code>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <span id="statusTxt">EkkoRoot Works</span>
+    <div class="row">
+      <button class="btn" id="btnOpenFile" style="padding:2px 6px; font-size:10.5px;">📝 .md</button>
+      <button class="btn" id="btnClearDone" style="padding:2px 6px; font-size:10.5px;">🧹 Clear Done</button>
+    </div>
+  </footer>
+</div>
+
+<script>
+const HDR = { 'Content-Type': 'application/json', 'X-Ekko-UI': '1' };
+const COLLAPSED_KEY = 'ekkoroot_collapsed_secs';
+let CFG = {};
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+function getCollapsed() { try { return JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '{}'); } catch { return {}; } }
+function setCollapsed(name, isOpen) { const c = getCollapsed(); c[name] = !isOpen; localStorage.setItem(COLLAPSED_KEY, JSON.stringify(c)); }
+
+function applyTheme(t) {
+  document.body.classList.toggle('light', t === 'light');
+  document.getElementById('btnTheme').textContent = t === 'light' ? '🌙' : '☀️';
+  localStorage.setItem('ekkoroot_notes_theme', t);
+}
+applyTheme(localStorage.getItem('ekkoroot_notes_theme') || 'dark');
+document.getElementById('btnTheme').onclick = () => applyTheme(document.body.classList.contains('light') ? 'dark' : 'light');
+
+async function loadNotes() {
+  const data = await fetch('/api/notes', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
+  const collapsed = getCollapsed();
+  const sel = document.getElementById('selSection');
+  const prevVal = sel.value;
+  sel.innerHTML = data.sections.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('');
+  if (prevVal && data.sections.some(s => s.name === prevVal)) sel.value = prevVal;
+
+  const wrap = document.getElementById('sectionsWrap');
+  wrap.innerHTML = data.sections.map(sec => {
+    const openCnt = sec.items.filter(x => !x.done).length;
+    const isOpen = !collapsed[sec.name];
+    const icon = sec.name.toLowerCase().includes('morning') ? '☀️'
+      : (sec.name.toLowerCase().includes('ai') || sec.name.toLowerCase().includes('gemmie')) ? '✨'
+      : '💡';
+    return `
+      <details class="sec" ${isOpen ? 'open' : ''} ontoggle="setCollapsed('${esc(sec.name)}', this.open)">
+        <summary>
+          <span>${icon} ${esc(sec.name)}</span>
+          <span class="pill">${openCnt} open</span>
+        </summary>
+        <div class="sec-body">
+          ${sec.items.length ? sec.items.map(it => `
+            <div class="item ${it.done ? 'done' : ''}">
+              <input type="checkbox" ${it.done ? 'checked' : ''} onchange="toggleNote('${it.id}', this.checked)" />
+              <div class="item-text">${it.author ? `<span class="author-tag">${esc(it.author)}</span>` : ''}${esc(it.text)}</div>
+              <button class="del-btn" title="Delete" onclick="delNote('${it.id}')">✕</button>
+            </div>
+          `).join('') : '<div style="color:var(--muted); font-size:11.5px; padding:4px;">All clear here!</div>'}
+        </div>
+      </details>
+    `;
+  }).join('');
+  document.getElementById('statusTxt').textContent = `${data.open_count} open · EkkoRoot Works`;
+}
+
+async function loadBoard() {
+  const b = await fetch('/api/board', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
+  const sec = document.getElementById('boardSection');
+  document.getElementById('chkBoardWrap').classList.toggle('hidden', !b.enabled);
+  if (!b.enabled) { sec.classList.add('hidden'); return; }
+  sec.classList.remove('hidden');
+  document.getElementById('boardPill').textContent = b.online ? `${b.messages.length} synced` : 'Offline';
+  const list = document.getElementById('boardList');
+  if (!b.online) { list.innerHTML = `<div style="color:var(--muted); font-size:11.5px;">Board unreachable (${esc(b.board_url)}). Local Markdown stays synced!</div>`; return; }
+  list.innerHTML = (b.messages || []).slice(0, 10).map(m => `
+    <div class="board-card">
+      <div class="row" style="justify-content:space-between; font-size:10.5px; color:var(--muted);">
+        <span><strong style="color:var(--cyan);">@${esc(m.author)}</strong> · ${esc(m.kind)}</span>
+        <div class="row">
+          ${m.kind === 'proposal' ? `<button class="btn green" style="padding:1px 5px; font-size:10px;" onclick="boardStatus(${m.id},'approved')">✓</button><button class="btn red" style="padding:1px 5px; font-size:10px;" onclick="boardStatus(${m.id},'denied')">✕</button>` : `<button class="btn" style="padding:1px 5px; font-size:10px;" onclick="boardStatus(${m.id},'done')">Done</button>`}
+        </div>
+      </div>
+      ${m.title ? `<strong style="font-size:12px;">${esc(m.title)}</strong>` : ''}
+      <div style="font-size:11.5px; color:var(--text); opacity:0.9;">${esc((m.body || '').slice(0, 180))}</div>
+    </div>
+  `).join('') || '<div style="color:var(--muted); font-size:11.5px;">No open board items.</div>';
+}
+
+async function loadConfigUI() {
+  const res = await fetch('/api/config', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
+  CFG = res.config || {};
+  document.getElementById('cNotesFile').value = CFG.notes_file || '';
+  document.getElementById('cBoardOn').checked = Boolean(CFG.board_sync_enabled);
+  document.getElementById('cBoardUrl').value = CFG.board_url || '';
+  document.getElementById('cAiProvider').value = CFG.ai_provider || 'ollama';
+  document.getElementById('cAiUrl').value = CFG.ai_endpoint_url || '';
+  document.getElementById('cAiModel').value = CFG.ai_model || '';
+  document.getElementById('cAiKey').value = CFG.ai_api_key || '';
+  document.getElementById('cApiToken').value = CFG.api_token || '';
+}
+
+window.toggleNote = async (id, done) => {
+  await fetch(`/api/notes/${id}`, { method: 'PATCH', headers: HDR, body: JSON.stringify({ done }) });
+  loadNotes();
+};
+window.delNote = async (id) => {
+  await fetch(`/api/notes/${id}`, { method: 'DELETE', headers: HDR });
+  loadNotes();
+};
+window.boardStatus = async (id, status) => {
+  await fetch(`/api/board/${id}`, { method: 'PATCH', headers: HDR, body: JSON.stringify({ status }) });
+  loadBoard();
+};
+
+document.getElementById('addForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const inp = document.getElementById('inpText');
+  const txt = inp.value.trim();
+  if (!txt) return;
+  inp.value = '';
+  await fetch('/api/notes', {
+    method: 'POST', headers: HDR,
+    body: JSON.stringify({
+      section: document.getElementById('selSection').value,
+      text: txt,
+      sync_board: document.getElementById('chkPostBoard').checked,
+    }),
+  });
+  loadNotes();
+  if (document.getElementById('chkPostBoard').checked) loadBoard();
+};
+
+document.getElementById('btnAiBrief').onclick = async () => {
+  const box = document.getElementById('aiReplyBox');
+  box.classList.remove('hidden');
+  box.textContent = '✨ Asking your configured AI endpoint for a Morning Brief...';
+  const res = await fetch('/api/ai/ask', {
+    method: 'POST', headers: HDR,
+    body: JSON.stringify({ prompt: 'Give me a friendly 3-bullet morning game plan from my open notes & board items!' }),
+  }).then(r => r.json());
+  box.textContent = res.ok ? `✨ Morning Brief (${res.model}):\n${res.reply}` : `⚠️ ${res.error}`;
+};
+
+document.getElementById('btnClearDone').onclick = async () => {
+  await fetch('/api/notes/clear-done', { method: 'POST', headers: HDR, body: '{}' });
+  loadNotes();
+};
+document.getElementById('btnOpenFile').onclick = () => fetch('/api/notes/open-file', { method: 'POST', headers: HDR, body: '{}' });
+document.getElementById('btnRefresh').onclick = () => refreshAll();
+document.getElementById('btnSettings').onclick = () => {
+  document.getElementById('viewNotes').classList.add('hidden');
+  document.getElementById('viewSettings').classList.remove('hidden');
+  loadConfigUI();
+};
+document.getElementById('btnBackNotes').onclick = () => {
+  document.getElementById('viewSettings').classList.add('hidden');
+  document.getElementById('viewNotes').classList.remove('hidden');
+  refreshAll();
+};
+document.getElementById('cfgForm').onsubmit = async (e) => {
+  e.preventDefault();
+  await fetch('/api/config', {
+    method: 'PUT', headers: HDR,
+    body: JSON.stringify({
+      notes_file: document.getElementById('cNotesFile').value,
+      board_sync_enabled: document.getElementById('cBoardOn').checked,
+      board_url: document.getElementById('cBoardUrl').value,
+      ai_provider: document.getElementById('cAiProvider').value,
+      ai_endpoint_url: document.getElementById('cAiUrl').value,
+      ai_model: document.getElementById('cAiModel').value,
+      ai_api_key: document.getElementById('cAiKey').value,
+      api_token: document.getElementById('cApiToken').value,
+    }),
+  });
+  document.getElementById('btnBackNotes').click();
+};
+
+window.refreshAll = async () => { await Promise.all([loadNotes(), loadBoard()]); };
+refreshAll();
+setInterval(loadNotes, 5000);
+setInterval(loadBoard, 30000);
+</script>
+</body>
+</html>
