@@ -692,12 +692,16 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
     icon_path = str(ASSETS_DIR / "ekkoroot-icon-64.png")
 
     win = Gtk.Window(title="EkkoRoot Morning Notes")
-    win.set_default_size(440, 650)
+    win.set_default_size(450, 660)
+    win.set_size_request(360, 420)
+    win.set_resizable(True)
     win.set_icon_from_file(icon_path)
     win.set_skip_taskbar_hint(True)
     win.set_keep_above(True)
 
     webview = WebKit2.WebView()
+    webview.set_hexpand(True)
+    webview.set_vexpand(True)
     settings = webview.get_settings()
     settings.set_enable_developer_extras(False)
     webview.load_uri(url)
