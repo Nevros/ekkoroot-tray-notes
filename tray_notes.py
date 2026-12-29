@@ -30,20 +30,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import v12_store
+
 APP_DIR = Path(__file__).resolve().parent
 UI_DIR = APP_DIR / "ui"
 ASSETS_DIR = APP_DIR / "assets"
 CONFIG_PATH = APP_DIR / "config.json"
 REMINDERS_PATH = APP_DIR / "reminders.json"
 
-DEFAULT_SECTIONS = [
-    "Morning / Today",
-    "From Gemmie & AI",
-    "Ideas & Later",
-]
+DEFAULT_SECTIONS = list(v12_store.RHYTHM_SECTIONS)
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "notes_file": str(Path.home() / "Documents" / "Morning-Notes.md"),
+    "user1_name": "Me",
+    "user2_name": "Partner",
     "listen_host": "127.0.0.1",             # Set to "0.0.0.0" to allow Home WiFi / Tailscale Android PWA sync!
     "listen_port": 8765,
     "api_token": "",
@@ -147,27 +147,13 @@ def save_config(patch: dict[str, Any]) -> dict[str, Any]:
         return cfg
 
 
-def get_notes_path() -> Path:
+def get_notes_path(board: str = "user1") -> Path:
     cfg = load_config()
-    p = Path(os.path.expanduser(cfg.get("notes_file") or DEFAULT_CONFIG["notes_file"]))
-    p.parent.mkdir(parents=True, exist_ok=True)
-    if not p.exists():
-        starter = (
-            "# Morning Notes & Shared AI Board\n"
-            "*Plain Markdown — editable by you, Gemmie, and any local or remote AI.*\n\n"
-            "## Morning / Today\n"
-            "- [ ] Review morning checklist & stretch\n\n"
-            "## From Gemmie & AI\n"
-            "- [ ] *(Gemmie)* Welcome! Any AI or script can add notes here via file edit or `POST /api/notes`.\n\n"
-            "## Ideas & Later\n"
-            "- [ ] Jot down spontaneous ideas anytime\n"
-        )
-        p.write_text(starter, encoding="utf-8")
-    return p
+    return v12_store.get_board_notes_path(cfg, board)
 
 
 def get_accomplished_path() -> Path:
-    notes_p = get_notes_path()
+    notes_p = get_notes_path("user1")
     acc_p = notes_p.with_name(f"{notes_p.stem}-Accomplished.md")
     if not acc_p.exists():
         acc_p.write_text(
@@ -333,9 +319,15 @@ def record_accomplished(text: str, author: str = "") -> None:
 
 
 def read_accomplished_state() -> dict[str, Any]:
+    cfg = load_config()
     with file_lock:
         p = get_accomplished_path()
         days = parse_accomplished(p.read_text(encoding="utf-8"))
+        for d in days:
+            for it in d["items"]:
+                m = v12_store.get_accomplished_meta(cfg, it["text"])
+                it["attachments"] = m["attachments"]
+                it["memory_note"] = m["note"]
         today = now_date()
         today_cnt = sum(len(d["items"]) for d in days if d["date"] == today)
         total_cnt = sum(len(d["items"]) for d in days)
@@ -345,6 +337,15 @@ def read_accomplished_state() -> dict[str, Any]:
             "total_count": total_cnt,
             "days": days,
         }
+
+
+def find_accomplished_item(acc_id: str) -> dict[str, Any] | None:
+    st = read_accomplished_state()
+    for d in st["days"]:
+        for it in d["items"]:
+            if it["id"] == acc_id:
+                return it
+    return None
 
 
 def delete_accomplished_item(acc_id: str, restore_to_notes: bool = False) -> dict[str, Any] | None:
@@ -367,27 +368,54 @@ def delete_accomplished_item(acc_id: str, restore_to_notes: bool = False) -> dic
     return target
 
 
-def read_notes_state() -> dict[str, Any]:
+def read_notes_state(board: str = "user1") -> dict[str, Any]:
+    cfg = load_config()
+    b = v12_store.normalize_board(board)
     with file_lock:
-        p = get_notes_path()
+        p = get_notes_path(b)
         raw = p.read_text(encoding="utf-8")
         preamble, sections = parse_markdown_notes(raw)
+        goals = v12_store.list_goals(cfg, board="all")
+        goal_map = {g["id"]: g["title"] for g in goals}
+        for sec in sections:
+            for it in sec["items"]:
+                meta = v12_store.get_item_meta(cfg, b, it["text"])
+                it["goal_id"] = meta["goal_id"]
+                it["goal_title"] = goal_map.get(meta["goal_id"], "")
+                it["progress"] = meta["progress"]
+                it["attachments"] = meta["attachments"]
         open_count = sum(1 for s in sections for it in s["items"] if not it["done"])
         acc = read_accomplished_state()
+        lrn = v12_store.list_learning_opportunities(cfg)
         return {
+            "board": b,
+            "boards": v12_store.get_board_meta(cfg),
             "notes_file": str(p),
             "mtime": p.stat().st_mtime,
             "open_count": open_count,
             "today_wins": acc["today_count"],
             "total_wins": acc["total_count"],
+            "learning_count": lrn["total_count"],
             "unread_ai": unread_ai_count,
             "sections": sections,
+            "goals": goals,
             "markdown": raw,
         }
 
 
-def add_note_item(section_name: str, text: str, author: str = "", done: bool = False) -> dict[str, Any]:
+def find_note_item(note_id: str, board: str = "user1") -> dict[str, Any] | None:
+    st = read_notes_state(board)
+    for sec in st["sections"]:
+        for it in sec["items"]:
+            if it["id"] == note_id:
+                return it
+    return None
+
+
+def add_note_item(section_name: str, text: str, author: str = "", done: bool = False, board: str = "user1", goal_id: str = "") -> dict[str, Any]:
     global unread_ai_count
+    cfg = load_config()
+    b = v12_store.normalize_board(board)
     clean_text = text.strip().replace("\n", " ")
     if not clean_text:
         raise ValueError("Note text cannot be empty")
@@ -395,15 +423,16 @@ def add_note_item(section_name: str, text: str, author: str = "", done: bool = F
     clean_author = author.strip()[:32]
 
     with file_lock:
-        p = get_notes_path()
+        p = get_notes_path(b)
         preamble, sections = parse_markdown_notes(p.read_text(encoding="utf-8"))
         sec = next((s for s in sections if s["name"].lower() == sec_target.lower()), None)
         if sec is None:
             sec = {"name": sec_target, "items": [], "extra_lines": []}
             sections.append(sec)
-        # Deduplicate exact text in same section (helps offline Android sync!)
         existing = next((it for it in sec["items"] if it["text"].lower() == clean_text.lower()), None)
         if existing:
+            if goal_id:
+                v12_store.update_item_meta(cfg, b, clean_text, goal_id=goal_id)
             return existing
         new_item = {
             "id": _note_id(sec["name"], len(sec["items"]), clean_text),
@@ -415,6 +444,8 @@ def add_note_item(section_name: str, text: str, author: str = "", done: bool = F
         sec["items"].append(new_item)
         p.write_text(serialize_markdown_notes(preamble, sections), encoding="utf-8")
 
+    if goal_id:
+        v12_store.update_item_meta(cfg, b, clean_text, goal_id=goal_id)
     if done:
         record_accomplished(clean_text, author=clean_author)
     if clean_author and clean_author.lower() not in ("echo", "me", "user"):
@@ -423,10 +454,12 @@ def add_note_item(section_name: str, text: str, author: str = "", done: bool = F
     return new_item
 
 
-def patch_note_item(note_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
+def patch_note_item(note_id: str, patch: dict[str, Any], board: str = "user1") -> dict[str, Any] | None:
+    cfg = load_config()
+    b = v12_store.normalize_board(board)
     newly_done = False
     with file_lock:
-        p = get_notes_path()
+        p = get_notes_path(b)
         preamble, sections = parse_markdown_notes(p.read_text(encoding="utf-8"))
         found = None
         for sec in sections:
@@ -448,14 +481,17 @@ def patch_note_item(note_id: str, patch: dict[str, Any]) -> dict[str, Any] | Non
         if not found:
             return None
         p.write_text(serialize_markdown_notes(preamble, sections), encoding="utf-8")
+    if "goal_id" in patch and found:
+        v12_store.update_item_meta(cfg, b, found["text"], goal_id=str(patch.get("goal_id") or ""))
     if newly_done and found:
         record_accomplished(found["text"], author=found.get("author", ""))
     return found
 
 
-def delete_note_item(note_id: str) -> bool:
+def delete_note_item(note_id: str, board: str = "user1") -> bool:
+    b = v12_store.normalize_board(board)
     with file_lock:
-        p = get_notes_path()
+        p = get_notes_path(b)
         preamble, sections = parse_markdown_notes(p.read_text(encoding="utf-8"))
         removed = False
         for sec in sections:
@@ -469,10 +505,11 @@ def delete_note_item(note_id: str) -> bool:
         return removed
 
 
-def clear_done_items() -> int:
+def clear_done_items(board: str = "user1") -> int:
+    b = v12_store.normalize_board(board)
     archived: list[tuple[str, str]] = []
     with file_lock:
-        p = get_notes_path()
+        p = get_notes_path(b)
         preamble, sections = parse_markdown_notes(p.read_text(encoding="utf-8"))
         for sec in sections:
             kept = []
@@ -997,20 +1034,37 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
         if path == "/assets/ekkoroot-icon-64.png" and (ASSETS_DIR / "ekkoroot-icon-64.png").exists():
             self._send_bytes(200, (ASSETS_DIR / "ekkoroot-icon-64.png").read_bytes(), "image/png")
             return
+        if path.startswith("/media/"):
+            fname = urllib.parse.unquote(path[len("/media/"):])
+            mp = v12_store.resolve_media_file(load_config(), fname)
+            if not mp:
+                self._send_json(404, {"ok": False, "error": "Media not found"})
+                return
+            ext = mp.suffix.lower()
+            ctype = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}.get(ext, "application/octet-stream")
+            self._send_bytes(200, mp.read_bytes(), ctype)
+            return
         if path == "/api/health":
-            st = read_notes_state()
-            self._send_json(200, {"ok": True, "version": "1.1", "open_count": st["open_count"], "today_wins": st["today_wins"], "unread_ai": unread_ai_count})
+            st = read_notes_state("user1")
+            self._send_json(200, {"ok": True, "version": "1.2", "open_count": st["open_count"], "today_wins": st["today_wins"], "learning_count": st["learning_count"], "unread_ai": unread_ai_count})
             return
 
         if not self._check_auth():
             return
 
+        board = (qs.get("board") or ["user1"])[0]
         if path == "/api/notes":
-            st = read_notes_state()
+            st = read_notes_state(board)
             if (qs.get("format") or [""])[0] == "markdown":
                 self._send_bytes(200, st["markdown"].encode("utf-8"), "text/markdown; charset=utf-8")
                 return
             self._send_json(200, st)
+            return
+        if path == "/api/goals":
+            self._send_json(200, {"goals": v12_store.list_goals(load_config(), board=(qs.get("board") or ["all"])[0])})
+            return
+        if path == "/api/learning":
+            self._send_json(200, v12_store.list_learning_opportunities(load_config()))
             return
         if path == "/api/accomplished":
             self._send_json(200, read_accomplished_state())
@@ -1040,6 +1094,8 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": "Invalid JSON"})
             return
 
+        board = str(body.get("board") or (urllib.parse.parse_qs(parsed.query).get("board") or ["user1"])[0])
+
         if path in ("/api/notes", "/api/webhook"):
             text = str(body.get("text") or body.get("body") or body.get("message") or "").strip()
             if not text:
@@ -1048,7 +1104,8 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
             author = str(body.get("author") or ("AI" if path == "/api/webhook" else "")).strip()
             default_sec = "From Gemmie & AI" if (author and author.lower() not in ("echo", "me", "user")) else "Morning / Today"
             section = str(body.get("section") or default_sec).strip()
-            item = add_note_item(section, text, author=author, done=bool(body.get("done", False)))
+            goal_id = str(body.get("goal_id") or "").strip()
+            item = add_note_item(section, text, author=author, done=bool(body.get("done", False)), board=board, goal_id=goal_id)
             board_res = None
             phone_res = None
             if body.get("sync_board"):
@@ -1058,36 +1115,154 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
                     board_res = {"ok": False, "error": str(e)}
             if body.get("notify_phone"):
                 phone_res = send_phone_push(f"Note from {author or 'EkkoRoot'}", text)
-            self._send_json(200, {"ok": True, "item": item, "board": board_res, "phone": phone_res, "state": read_notes_state()})
+            self._send_json(200, {"ok": True, "item": item, "board": board_res, "phone": phone_res, "state": read_notes_state(board)})
+            return
+
+        if path == "/api/media":
+            try:
+                saved = v12_store.save_media_data_url(load_config(), str(body.get("data_url") or ""), label=str(body.get("label") or ""))
+                self._send_json(200, {"ok": True, "media": saved})
+            except Exception as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+            return
+
+        m_prog = re.match(r"^/api/notes/([a-f0-9]+)/progress$", path)
+        if m_prog:
+            it = find_note_item(m_prog.group(1), board=board)
+            if not it:
+                self._send_json(404, {"ok": False, "error": "Note not found"})
+                return
+            meta = v12_store.update_item_meta(
+                load_config(), board, it["text"],
+                add_progress=str(body.get("text") or ""),
+                progress_author=str(body.get("author") or ""),
+            )
+            self._send_json(200, {"ok": True, "meta": meta, "state": read_notes_state(board)})
+            return
+
+        m_nmedia = re.match(r"^/api/notes/([a-f0-9]+)/media$", path)
+        if m_nmedia:
+            it = find_note_item(m_nmedia.group(1), board=board)
+            if not it:
+                self._send_json(404, {"ok": False, "error": "Note not found"})
+                return
+            try:
+                cfg = load_config()
+                saved = v12_store.save_media_data_url(cfg, str(body.get("data_url") or ""), label=str(body.get("label") or ""))
+                meta = v12_store.update_item_meta(cfg, board, it["text"], add_attachment=saved)
+                self._send_json(200, {"ok": True, "media": saved, "meta": meta, "state": read_notes_state(board)})
+            except Exception as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+            return
+
+        m_amedia = re.match(r"^/api/accomplished/([a-f0-9]+)/media$", path)
+        if m_amedia:
+            it = find_accomplished_item(m_amedia.group(1))
+            if not it:
+                self._send_json(404, {"ok": False, "error": "Accomplished item not found"})
+                return
+            try:
+                cfg = load_config()
+                saved = v12_store.save_media_data_url(cfg, str(body.get("data_url") or ""), label=str(body.get("label") or ""))
+                meta = v12_store.attach_to_accomplished(cfg, it["text"], attachment=saved)
+                self._send_json(200, {"ok": True, "media": saved, "meta": meta, "accomplished": read_accomplished_state()})
+            except Exception as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+            return
+
+        if path == "/api/goals":
+            try:
+                g = v12_store.create_goal(
+                    load_config(),
+                    str(body.get("title") or ""),
+                    board=str(body.get("board") or "shared"),
+                    why=str(body.get("why") or ""),
+                    target_date=str(body.get("target_date") or ""),
+                )
+                self._send_json(200, {"ok": True, "goal": g, "goals": v12_store.list_goals(load_config(), board="all")})
+            except Exception as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+            return
+
+        m_gstep = re.match(r"^/api/goals/([^/]+)/steps$", path)
+        if m_gstep:
+            try:
+                st = v12_store.add_goal_step(load_config(), m_gstep.group(1), str(body.get("text") or ""))
+                if not st:
+                    self._send_json(404, {"ok": False, "error": "Goal not found"})
+                    return
+                self._send_json(200, {"ok": True, "step": st, "goals": v12_store.list_goals(load_config(), board="all")})
+            except Exception as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+            return
+
+        if path == "/api/learning":
+            try:
+                cfg = load_config()
+                att = None
+                if body.get("data_url"):
+                    att = v12_store.save_media_data_url(cfg, str(body["data_url"]), label="Reflection")
+                entry = v12_store.record_learning_opportunity(
+                    cfg,
+                    str(body.get("task") or ""),
+                    str(body.get("takeaway") or ""),
+                    board=board,
+                    goal_title=str(body.get("goal_title") or ""),
+                    author=str(body.get("author") or ""),
+                    attachment=att,
+                )
+                if body.get("archive_note_id"):
+                    delete_note_item(str(body["archive_note_id"]), board=board)
+                if body.get("goal_id") and body.get("step_id"):
+                    v12_store.update_goal_step(cfg, str(body["goal_id"]), str(body["step_id"]), status="learning", reflection=entry["takeaway"], attachment=att)
+                self._send_json(200, {
+                    "ok": True,
+                    "entry": entry,
+                    "learning": v12_store.list_learning_opportunities(cfg),
+                    "state": read_notes_state(board),
+                    "goals": v12_store.list_goals(cfg, board="all"),
+                })
+            except Exception as e:
+                self._send_json(400, {"ok": False, "error": str(e)})
+            return
+
+        if path == "/api/board/pull":
+            txt = str(body.get("text") or body.get("title") or "").strip()
+            author = str(body.get("author") or "Board").strip()
+            if not txt:
+                self._send_json(400, {"ok": False, "error": "Missing board text"})
+                return
+            item = add_note_item("From Gemmie & AI", txt, author=author, board=board)
+            self._send_json(200, {"ok": True, "item": item, "state": read_notes_state(board)})
             return
 
         if path == "/api/sync":
-            # Batch-apply queued offline Android PWA actions cleanly upon reconnecting to Home WiFi / Tailscale!
             ops = body.get("ops") or []
             applied = 0
             for op in ops:
                 kind = op.get("op")
+                ob = str(op.get("board") or board)
                 if kind == "add" and op.get("text"):
-                    add_note_item(str(op.get("section") or "Morning / Today"), str(op["text"]), author=str(op.get("author") or ""), done=bool(op.get("done", False)))
+                    add_note_item(str(op.get("section") or "Morning / Today"), str(op["text"]), author=str(op.get("author") or ""), done=bool(op.get("done", False)), board=ob)
                     applied += 1
                 elif kind == "toggle" and op.get("id"):
-                    patch_note_item(str(op["id"]), {"done": bool(op.get("done", True))})
+                    patch_note_item(str(op["id"]), {"done": bool(op.get("done", True))}, board=ob)
                     applied += 1
                 elif kind == "delete" and op.get("id"):
-                    delete_note_item(str(op["id"]))
+                    delete_note_item(str(op["id"]), board=ob)
                     applied += 1
             self._send_json(200, {
                 "ok": True,
                 "applied": applied,
-                "notes": read_notes_state(),
+                "notes": read_notes_state(board),
                 "accomplished": read_accomplished_state(),
                 "reminders": load_reminders(),
             })
             return
 
         if path == "/api/notes/clear-done":
-            n = clear_done_items()
-            self._send_json(200, {"ok": True, "archived": n, "state": read_notes_state(), "accomplished": read_accomplished_state()})
+            n = clear_done_items(board=board)
+            self._send_json(200, {"ok": True, "archived": n, "state": read_notes_state(board), "accomplished": read_accomplished_state()})
             return
 
         if path == "/api/notes/mark-read":
@@ -1097,7 +1272,7 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/notes/open-file":
-            p = get_notes_path()
+            p = get_notes_path(board)
             subprocess.Popen(["xdg-open", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self._send_json(200, {"ok": True, "path": str(p)})
             return
@@ -1197,13 +1372,35 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
             self._send_json(400, {"ok": False, "error": "Invalid JSON"})
             return
 
+        board = str(body.get("board") or (urllib.parse.parse_qs(parsed.query).get("board") or ["user1"])[0])
         m_note = re.match(r"^/api/notes/([a-f0-9]+)$", path)
         if m_note:
-            updated = patch_note_item(m_note.group(1), body)
+            updated = patch_note_item(m_note.group(1), body, board=board)
             if not updated:
                 self._send_json(404, {"ok": False, "error": "Note not found"})
                 return
-            self._send_json(200, {"ok": True, "item": updated, "state": read_notes_state()})
+            self._send_json(200, {"ok": True, "item": updated, "state": read_notes_state(board)})
+            return
+
+        m_gstep = re.match(r"^/api/goals/([^/]+)/steps/([^/]+)$", path)
+        if m_gstep:
+            cfg = load_config()
+            att = None
+            if body.get("data_url"):
+                att = v12_store.save_media_data_url(cfg, str(body["data_url"]), label="Goal step")
+            goal, step = v12_store.update_goal_step(
+                cfg, m_gstep.group(1), m_gstep.group(2),
+                status=body.get("status"),
+                reflection=body.get("reflection"),
+                add_progress=body.get("add_progress"),
+                attachment=att,
+            )
+            if not step:
+                self._send_json(404, {"ok": False, "error": "Goal step not found"})
+                return
+            if body.get("status") == "done" and goal:
+                record_accomplished(f"[{goal['title']}] {step['text']}")
+            self._send_json(200, {"ok": True, "step": step, "goals": v12_store.list_goals(cfg, board="all"), "accomplished": read_accomplished_state()})
             return
 
         m_rem = re.match(r"^/api/reminders/([^/]+)$", path)
@@ -1258,10 +1455,27 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         if not self._check_auth():
             return
+        qs = urllib.parse.parse_qs(parsed.query)
+        board = (qs.get("board") or ["user1"])[0]
         m_note = re.match(r"^/api/notes/([a-f0-9]+)$", parsed.path)
         if m_note:
-            ok = delete_note_item(m_note.group(1))
-            self._send_json(200 if ok else 404, {"ok": ok, "state": read_notes_state()})
+            ok = delete_note_item(m_note.group(1), board=board)
+            self._send_json(200 if ok else 404, {"ok": ok, "state": read_notes_state(board)})
+            return
+        m_gstep_del = re.match(r"^/api/goals/([^/]+)/steps/([^/]+)$", parsed.path)
+        if m_gstep_del:
+            ok = v12_store.delete_goal_step(load_config(), m_gstep_del.group(1), m_gstep_del.group(2))
+            self._send_json(200 if ok else 404, {"ok": ok, "goals": v12_store.list_goals(load_config(), board="all")})
+            return
+        m_goal_del = re.match(r"^/api/goals/([^/]+)$", parsed.path)
+        if m_goal_del:
+            ok = v12_store.delete_goal(load_config(), m_goal_del.group(1))
+            self._send_json(200 if ok else 404, {"ok": ok, "goals": v12_store.list_goals(load_config(), board="all")})
+            return
+        m_lrn_del = re.match(r"^/api/learning/([^/]+)$", parsed.path)
+        if m_lrn_del:
+            ok = v12_store.delete_learning_opportunity(load_config(), m_lrn_del.group(1))
+            self._send_json(200 if ok else 404, {"ok": ok, "learning": v12_store.list_learning_opportunities(load_config())})
             return
         m_acc = re.match(r"^/api/accomplished/([a-f0-9]+)$", parsed.path)
         if m_acc:
@@ -1423,8 +1637,8 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
 
     # 1. Main Full Collapsible Notes Drawer Window
-    win = Gtk.Window(title="EkkoRoot Morning Notes")
-    win.set_default_size(455, 675)
+    win = Gtk.Window(title="EkkoRoot Morning Notes v1.2")
+    win.set_default_size(500, 720)
     win.set_size_request(360, 440)
     win.set_resizable(True)
     win.set_icon_from_file(icon_path)
@@ -1830,7 +2044,7 @@ def main() -> None:
 
     srv = start_http_server(host, port)
     threading.Thread(target=reminder_scheduler_loop, daemon=True).start()
-    print(f"[EkkoRoot Tray Notes v1.1] Listening on http://{host}:{port} -> {get_notes_path()}")
+    print(f"[EkkoRoot Tray Notes v1.2] Listening on http://{host}:{port} -> {get_notes_path()}")
 
     if args.headless:
         try:

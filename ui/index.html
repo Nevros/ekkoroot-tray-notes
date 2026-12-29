@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#121a30" />
-  <title>EkkoRoot Morning Notes</title>
+  <title>EkkoRoot Morning Notes v1.2</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/assets/ekkoroot-icon.svg" />
   <link rel="apple-touch-icon" href="/assets/ekkoroot-icon-512.png" />
@@ -20,6 +20,7 @@
       --cyan: #38f2d8;
       --violet: #c084fc;
       --green: #22c55e;
+      --amber: #f59e0b;
       --red: #ef4444;
     }
     body.light {
@@ -32,6 +33,7 @@
       --gold: #b45309;
       --cyan: #0e7490;
       --violet: #6d28d9;
+      --amber: #b45309;
     }
     * { box-sizing: border-box; }
     html, body {
@@ -44,10 +46,10 @@
     .topbar {
       flex-shrink: 0;
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: 8px 10px; background: var(--panel); border-bottom: 1px solid var(--border);
+      padding: 7px 10px; background: var(--panel); border-bottom: 1px solid var(--border);
     }
     .brand { display: flex; align-items: center; gap: 7px; font-weight: 800; font-size: 13.5px; }
-    .brand img { width: 24px; height: 24px; border-radius: 6px; }
+    .brand img { width: 23px; height: 23px; border-radius: 6px; }
     .brand span { color: var(--gold); }
     .row { display: flex; align-items: center; gap: 5px; }
     .btn {
@@ -59,16 +61,32 @@
     .btn.cyan { background: rgba(56, 242, 216, 0.14); border-color: var(--cyan); color: var(--cyan); }
     .btn.violet { background: rgba(192, 132, 252, 0.16); border-color: var(--violet); color: var(--violet); }
     .btn.green { background: rgba(34, 197, 94, 0.16); border-color: var(--green); color: var(--green); }
+    .btn.amber { background: rgba(245, 158, 11, 0.16); border-color: var(--amber); color: var(--amber); }
     .btn.red { background: rgba(239, 68, 68, 0.14); border-color: var(--red); color: var(--red); }
+
+    /* Couples / Multi-User Board Switcher */
+    .board-bar {
+      flex-shrink: 0;
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px;
+      padding: 5px 8px; background: var(--panel); border-bottom: 1px solid var(--border);
+    }
+    .board-pill {
+      background: var(--surface); color: var(--muted); border: 1px solid var(--border);
+      border-radius: 999px; padding: 4px 6px; font-size: 11px; font-weight: 800; cursor: pointer;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .board-pill.active {
+      border-color: var(--gold); color: var(--gold); background: rgba(245, 194, 107, 0.14);
+    }
 
     .tabs {
       flex-shrink: 0;
-      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
-      padding: 6px 8px; background: var(--bg); border-bottom: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+      padding: 5px 8px; background: var(--bg); border-bottom: 1px solid var(--border);
     }
     .tab-btn {
       background: var(--panel); color: var(--muted); border: 1px solid var(--border);
-      border-radius: 8px; padding: 5px 4px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+      border-radius: 8px; padding: 5px 3px; font-size: 11px; font-weight: 800; cursor: pointer;
     }
     .tab-btn.active { border-color: var(--cyan); color: var(--cyan); background: rgba(56, 242, 216, 0.1); }
 
@@ -112,26 +130,61 @@
     }
     .pill.gold { background: rgba(245, 194, 107, 0.18); color: var(--gold); }
     .pill.green { background: rgba(34, 197, 94, 0.18); color: var(--green); }
-    .sec-body { padding: 6px 8px; display: flex; flex-direction: column; gap: 5px; }
+    .pill.amber { background: rgba(245, 158, 11, 0.2); color: var(--amber); }
+    .sec-body { padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
 
-    .item {
-      display: flex; align-items: flex-start; gap: 7px;
-      padding: 6px 7px; border-radius: 8px; background: var(--surface);
-      border: 1px solid transparent;
+    .item-wrap {
+      border-radius: 8px; background: var(--surface); border: 1px solid transparent; padding: 6px 7px;
     }
-    .item:hover { border-color: var(--border); }
+    .item-wrap:hover { border-color: var(--border); }
+    .item { display: flex; align-items: flex-start; gap: 6px; }
     .item.done .item-text { text-decoration: line-through; opacity: 0.55; }
-    .item input[type=checkbox] { margin-top: 2px; width: 15px; height: 15px; accent-color: var(--cyan); cursor: pointer; }
+    .item input[type=checkbox] { margin-top: 2px; width: 15px; height: 15px; accent-color: var(--cyan); cursor: pointer; flex-shrink: 0; }
     .item-text { flex: 1; line-height: 1.38; word-break: break-word; }
     .author-tag {
       font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 5px; margin-right: 4px;
       background: rgba(192, 132, 252, 0.2); color: var(--violet);
     }
+    .goal-tag {
+      display: inline-block; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px;
+      margin-left: 4px; background: rgba(56, 242, 216, 0.14); color: var(--cyan);
+    }
     .icon-btn {
-      background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0 3px;
+      background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0 3px; flex-shrink: 0;
     }
     .icon-btn:hover { color: var(--cyan); }
+    .icon-btn.learn:hover { color: var(--amber); }
     .icon-btn.del:hover { color: var(--red); }
+
+    /* Progress Notes & Media Drawer under an item */
+    .item-drawer {
+      margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border);
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .prog-line {
+      font-size: 11.5px; color: var(--muted); padding: 4px 7px; border-radius: 6px;
+      background: rgba(255,255,255,0.03); border-left: 2px solid var(--cyan);
+    }
+    .thumb-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+    .thumb {
+      width: 56px; height: 56px; object-fit: cover; border-radius: 7px;
+      border: 1px solid var(--border); cursor: pointer;
+    }
+    .thumb:hover { border-color: var(--cyan); transform: scale(1.04); }
+
+    /* Goals Cards */
+    .goal-card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px 11px; margin-bottom: 9px; display: flex; flex-direction: column; gap: 7px;
+    }
+    .prog-bar { height: 7px; border-radius: 999px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .prog-bar > div { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--gold)); transition: width 0.25s ease; }
+    .step-row {
+      display: flex; align-items: flex-start; gap: 6px; padding: 5px 7px;
+      border-radius: 8px; background: var(--surface); font-size: 12px;
+    }
+    .step-row.done { opacity: 0.65; }
+    .step-row.learning { border-left: 3px solid var(--amber); }
 
     .card {
       padding: 9px 10px; border-radius: 10px; background: var(--panel);
@@ -145,13 +198,14 @@
       padding: 8px 10px; border-radius: 9px; background: rgba(192, 132, 252, 0.1);
       border: 1px solid rgba(192, 132, 252, 0.45); font-size: 12px; white-space: pre-wrap; line-height: 1.45;
     }
-    .stat-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
     .stat-box {
       background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
-      padding: 10px; text-align: center;
+      padding: 8px 6px; text-align: center;
     }
-    .stat-num { font-size: 24px; font-weight: 800; color: var(--gold); }
-    .stat-lbl { font-size: 11px; color: var(--muted); }
+    .stat-num { font-size: 21px; font-weight: 800; color: var(--gold); }
+    .stat-lbl { font-size: 10.5px; color: var(--muted); }
+    .sub-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
     .hidden { display: none !important; }
     .field { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); margin-bottom: 8px; }
     code { font-family: ui-monospace, monospace; font-size: 11px; color: var(--cyan); word-break: break-all; }
@@ -160,11 +214,22 @@
       padding: 6px 10px; background: var(--panel); border-top: 1px solid var(--border);
       display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; color: var(--muted);
     }
+
+    /* Modals (Learning Opportunity Reflection + Media Lightbox) */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(4, 8, 18, 0.82); z-index: 80;
+      display: grid; place-items: center; padding: 14px;
+    }
+    .modal-box {
+      width: min(420px, 95vw); max-height: 88vh; overflow-y: auto;
+      background: var(--panel); border: 1px solid var(--amber); border-radius: 14px;
+      padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
     .toast {
       position: fixed; bottom: 38px; left: 50%; transform: translateX(-50%);
       background: #0d162c; border: 1px solid var(--cyan); color: #eef4ff;
       padding: 5px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
-      z-index: 90; display: none;
+      z-index: 95; display: none;
     }
     .toast.show { display: block; }
   </style>
@@ -174,7 +239,7 @@
   <header class="topbar">
     <div class="brand">
       <img src="/assets/ekkoroot-icon.svg" alt="EkkoRoot" />
-      <div>Morning<span>Notes</span></div>
+      <div>Morning<span>Notes</span> <small style="font-size:10px;color:var(--cyan);">v1.2</small></div>
     </div>
     <div class="row">
       <span id="syncPill" class="pill green" title="Sync status">● Synced</span>
@@ -184,25 +249,38 @@
     </div>
   </header>
 
+  <!-- Couples / Multi-User Board Switcher -->
+  <div class="board-bar" id="boardBar">
+    <button class="board-pill active" data-board="user1">👤 Me</button>
+    <button class="board-pill" data-board="user2">💜 Partner</button>
+    <button class="board-pill" data-board="shared">🤝 Shared</button>
+  </div>
+
   <nav class="tabs">
     <button class="tab-btn active" data-tab="notes">☀️ Notes</button>
-    <button class="tab-btn" data-tab="done">🏆 Done (<span id="winBadge">0</span>)</button>
+    <button class="tab-btn" data-tab="goals">🎯 Goals</button>
+    <button class="tab-btn" data-tab="done">🏆 Growth (<span id="winBadge">0</span>)</button>
     <button class="tab-btn" data-tab="timers">⏰ Timers</button>
     <button class="tab-btn" data-tab="settings">⚙️ Setup</button>
   </nav>
 
-  <!-- ==================== TAB 1: NOTES & BOARD ==================== -->
+  <!-- ==================== TAB 1: NOTES (MORNING / NOON / NIGHT + BOARD SYNC) ==================== -->
   <div id="pane-notes" class="pane">
     <form class="add-bar" id="addForm">
       <div class="row">
-        <input id="inpText" type="text" placeholder="Add a morning note or dictate with 🎙️..." style="flex:1;" autocomplete="off" />
+        <input id="inpText" type="text" placeholder="Add a note or dictate with 🎙️..." style="flex:1;" autocomplete="off" />
         <button class="btn cyan" type="button" id="btnMic" title="Voice Dictation (Local CPU Whisper)">🎙️</button>
         <button class="btn gold" type="submit">+ Add</button>
       </div>
-      <div class="row" style="justify-content:space-between; font-size:11px; color:var(--muted);">
-        <select id="selSection" style="padding:3px 6px; font-size:11.5px;"></select>
+      <div class="row" style="justify-content:space-between; font-size:11px; color:var(--muted); flex-wrap:wrap;">
+        <div class="row" style="flex:1; min-width:0;">
+          <select id="selSection" style="padding:3px 6px; font-size:11px;"></select>
+          <select id="selGoalLink" style="padding:3px 6px; font-size:11px; max-width:165px;" title="Optionally link to a Long-Term Goal">
+            <option value="">🎯 No Goal Link</option>
+          </select>
+        </div>
         <label class="row" id="chkBoardWrap" style="cursor:pointer;">
-          <input type="checkbox" id="chkPostBoard" style="width:auto;" /> Also post to Board
+          <input type="checkbox" id="chkPostBoard" style="width:auto;" /> Board
         </label>
       </div>
     </form>
@@ -211,7 +289,7 @@
       <div id="aiReplyBox" class="ai-box hidden"></div>
       <div id="sectionsWrap"></div>
 
-      <details class="sec" id="boardSection">
+      <details class="sec" id="boardSection" open>
         <summary>
           <span>📋 Sanctuary Board Sync</span>
           <span class="pill" id="boardPill">Checking...</span>
@@ -221,27 +299,66 @@
     </div>
   </div>
 
-  <!-- ==================== TAB 2: ACCOMPLISHED LOG ==================== -->
+  <!-- ==================== TAB 2: SHORT-TERM ↔ LONG-TERM LINKED GOALS ==================== -->
+  <div id="pane-goals" class="pane hidden">
+    <div class="scroll">
+      <div class="card">
+        <strong style="color:var(--gold); font-size:13px;">🎯 Add a Long-Term Goal</strong>
+        <form id="goalForm" style="margin-top:8px;">
+          <label class="field">Goal Title *
+            <input id="gTitle" type="text" required placeholder="e.g. Save for Our House / Launch BoothHop / Sleep Rhythm" />
+          </label>
+          <label class="field">Why It Matters (Your North Star)
+            <input id="gWhy" type="text" placeholder="Optional motivation note..." />
+          </label>
+          <div class="row" style="gap:8px; margin-bottom:8px;">
+            <label class="field" style="flex:1; margin:0;">Board
+              <select id="gBoard">
+                <option value="shared">🤝 Shared Together</option>
+                <option value="user1">👤 My Personal Goal</option>
+                <option value="user2">💜 Partner's Goal</option>
+              </select>
+            </label>
+            <label class="field" style="flex:1; margin:0;">Target Date (Optional)
+              <input id="gDate" type="date" />
+            </label>
+          </div>
+          <button class="btn gold" type="submit" style="width:100%; padding:6px;">+ Create Long-Term Goal</button>
+        </form>
+      </div>
+      <div id="goalsList"></div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 3: GROWTH — WINS & LEARNING OPPORTUNITIES ==================== -->
   <div id="pane-done" class="pane hidden">
     <div class="scroll">
       <div class="stat-row">
         <div class="stat-box">
           <div class="stat-num" id="statToday">0</div>
-          <div class="stat-lbl">🏆 Knocked Out Today</div>
+          <div class="stat-lbl">🏆 Wins Today</div>
         </div>
         <div class="stat-box">
           <div class="stat-num" style="color:var(--cyan);" id="statTotal">0</div>
-          <div class="stat-lbl">✨ Total Accomplished</div>
+          <div class="stat-lbl">✨ Total Wins</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" style="color:var(--amber);" id="statLearning">0</div>
+          <div class="stat-lbl">🌱 Learned</div>
         </div>
       </div>
-      <div style="font-size:11.5px; color:var(--muted); text-align:center;">
-        Every task you check off is saved automatically in <code>Morning-Notes-Accomplished.md</code> so you can always see how far you've come!
+
+      <div class="sub-tabs">
+        <button class="btn gold" id="btnSubWins" onclick="setGrowthView('wins')">🏆 Accomplished Wins</button>
+        <button class="btn" id="btnSubLearn" onclick="setGrowthView('learning')">🌱 Learning Opportunities</button>
       </div>
+
       <div id="accList"></div>
+      <div id="learnList" class="hidden"></div>
     </div>
   </div>
 
-  <!-- ==================== TAB 3: RECURRING & TIMED REMINDERS ==================== -->
+  <!-- ==================== TAB 4: RECURRING & TIMED REMINDERS ==================== -->
   <div id="pane-timers" class="pane hidden">
     <div class="scroll">
       <div class="card">
@@ -273,28 +390,37 @@
           <button class="btn gold" type="submit" style="width:100%; padding:6px;">+ Save Reminder</button>
         </form>
       </div>
-
       <div id="remList"></div>
     </div>
   </div>
 
-  <!-- ==================== TAB 4: SETTINGS, ANDROID PWA & UNIVERSAL AI ==================== -->
+  <!-- ==================== TAB 5: SETTINGS, COUPLES NAMES & ANDROID PWA ==================== -->
   <div id="pane-settings" class="pane hidden">
     <div class="scroll">
       <div class="card" style="border-color: rgba(56,242,216,0.4);">
         <strong style="color:var(--cyan); font-size:12.5px;">📱 Android Companion App (Auto-Sync on Home WiFi / Tailscale)</strong>
         <div style="font-size:11.5px; color:var(--muted); margin-top:4px; line-height:1.45;">
-          Enable <strong>Allow Home WiFi / Phone Sync</strong> below, then open one of these URLs in Chrome/Firefox on Android and tap <strong>"Add to Home Screen"</strong>! Changes you make offline auto-sync when you return to WiFi.
+          Open one of these URLs on Android (both you and your partner!) and tap <strong>"Add to Home Screen"</strong>. Each person can switch to their own board or the Shared Board!
         </div>
         <div id="netUrlsBox" style="margin-top:6px; font-size:11.5px;"></div>
       </div>
 
       <form id="cfgForm">
+        <strong style="display:block; color:var(--gold); font-size:12px; margin-bottom:6px;">👥 Couples / Multi-User Boards</strong>
+        <div class="row" style="gap:8px; margin-bottom:8px;">
+          <label class="field" style="flex:1; margin:0;">Board 1 Name
+            <input id="cUser1" type="text" maxlength="24" placeholder="Me" />
+          </label>
+          <label class="field" style="flex:1; margin:0;">Board 2 Name
+            <input id="cUser2" type="text" maxlength="24" placeholder="Partner" />
+          </label>
+        </div>
+
         <label class="field">Markdown Notes File Path
           <input id="cNotesFile" type="text" />
         </label>
         <label class="field">
-          <span><input id="cAllowLan" type="checkbox" style="width:auto; vertical-align:middle;" /> Allow Home WiFi / Tailscale Phone Sync (<code>0.0.0.0</code> — takes effect on relaunch)</span>
+          <span><input id="cAllowLan" type="checkbox" style="width:auto; vertical-align:middle;" /> Allow Home WiFi / Tailscale Phone Sync (<code>0.0.0.0</code>)</span>
         </label>
         <label class="field">
           <span><input id="cBoardOn" type="checkbox" style="width:auto; vertical-align:middle;" /> Enable Remote Board Sync (e.g. Bifrost Sanctuary Board)</span>
@@ -323,7 +449,7 @@
         <button class="btn cyan" type="button" id="btnTestPush" style="margin-bottom:8px;">📲 Send Test Push to Phone</button>
 
         <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
-        <strong style="display:block; color:var(--cyan); font-size:12px; margin-bottom:6px;">🌙 Quiet Hours (Pause Reminder Popups While Sleeping)</strong>
+        <strong style="display:block; color:var(--cyan); font-size:12px; margin-bottom:6px;">🌙 Quiet Hours</strong>
         <label class="field">
           <span><input id="cQuietOn" type="checkbox" style="width:auto; vertical-align:middle;" /> Respect Quiet Hours</span>
         </label>
@@ -338,13 +464,11 @@
           <select id="cAiProvider" onchange="toggleProviderFields()">
             <option value="cli">Local AI CLI (Gemmie / agy -p, claude -p, gemini -p)</option>
             <option value="ollama">Ollama (/api/chat — local, RedMagic, LAN)</option>
-            <option value="openai">OpenAI-Compatible (/v1/chat/completions — Open WebUI, Strata, Cloud)</option>
+            <option value="openai">OpenAI-Compatible (/v1/chat/completions)</option>
           </select>
         </label>
         <div id="cliFields">
-          <label class="field">AI CLI Command
-            <input id="cAiCli" type="text" />
-          </label>
+          <label class="field">AI CLI Command <input id="cAiCli" type="text" /></label>
         </div>
         <div id="httpAiFields">
           <label class="field">AI Endpoint Base URL <input id="cAiUrl" type="text" /></label>
@@ -359,7 +483,7 @@
             <option value="quick_entry">⚡ Quick-Entry Note Popup (Default)</option>
             <option value="voice_note">🎙️ Instant Voice Dictation Note</option>
             <option value="toggle_full">☀️ Show / Hide Full Morning Notes Window</option>
-            <option value="open_markdown">📝 Open Raw Morning-Notes.md</option>
+            <option value="open_markdown">📝 Open Raw Markdown</option>
             <option value="ai_brief">✨ Open &amp; Ask AI Morning Brief</option>
           </select>
         </label>
@@ -368,7 +492,7 @@
             <option value="toggle_full">☀️ Show / Hide Full Morning Notes Window (Default)</option>
             <option value="quick_entry">⚡ Quick-Entry Note Popup</option>
             <option value="voice_note">🎙️ Instant Voice Dictation Note</option>
-            <option value="open_markdown">📝 Open Raw Morning-Notes.md</option>
+            <option value="open_markdown">📝 Open Raw Markdown</option>
             <option value="ai_brief">✨ Open &amp; Ask AI Morning Brief</option>
           </select>
         </label>
@@ -377,16 +501,16 @@
         </label>
 
         <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
-        <strong style="display:block; color:var(--cyan); font-size:12px; margin-bottom:6px;">🎙️ Voice Dictation (Local CPU or Remote Whisper)</strong>
+        <strong style="display:block; color:var(--cyan); font-size:12px; margin-bottom:6px;">🎙️ Voice Dictation</strong>
         <label class="field">Speech-to-Text Engine
           <select id="cSttProvider">
-            <option value="faster_whisper">Local faster-whisper (CPU int8 — 0 VRAM, private)</option>
-            <option value="openai_whisper">OpenAI-Compatible Whisper (/v1/audio/transcriptions)</option>
+            <option value="faster_whisper">Local faster-whisper (CPU int8 — 0 VRAM)</option>
+            <option value="openai_whisper">OpenAI-Compatible Whisper</option>
           </select>
         </label>
         <label class="field">Whisper Model <input id="cSttModel" type="text" placeholder="base.en" /></label>
         <label class="field">Custom Whisper URL <input id="cSttUrl" type="text" placeholder="Optional" /></label>
-        <label class="field">Incoming API Token (Optional — protect LAN access)
+        <label class="field">Incoming API Token (Optional)
           <input id="cApiToken" type="text" placeholder="Leave blank for open local access" />
         </label>
         <button class="btn gold" type="submit" style="width:100%; padding:8px;">💾 Save Settings</button>
@@ -395,23 +519,70 @@
   </div>
 
   <footer class="footer">
-    <span id="statusTxt">EkkoRoot Works</span>
+    <span id="statusTxt">EkkoRoot Works v1.2</span>
     <div class="row">
       <button class="btn" id="btnOpenFile" style="padding:2px 6px; font-size:10.5px;">📝 .md</button>
       <button class="btn" id="btnClearDone" style="padding:2px 6px; font-size:10.5px;">🏆 Archive Done</button>
     </div>
   </footer>
 </div>
+
+<!-- Learning Opportunity Reflection Modal -->
+<div class="modal-bg hidden" id="learnModal">
+  <div class="modal-box">
+    <div class="row" style="justify-content:space-between;">
+      <strong style="color:var(--amber); font-size:14px;">🌱 Learning Opportunity</strong>
+      <button class="icon-btn" onclick="closeLearnModal()">✕</button>
+    </div>
+    <div style="font-size:12px; color:var(--muted);">
+      No shame, just growth! Reflect briefly on <strong id="lmTaskLabel" style="color:var(--text);"></strong>:
+    </div>
+    <label class="field" style="margin:0;">What happened, and what could be done differently next time?
+      <textarea id="lmTakeaway" rows="3" placeholder="e.g. Tried starting too late when energy was low — next time split into a 15-minute morning step!"></textarea>
+    </label>
+    <div class="row" style="justify-content:space-between; font-size:11.5px;">
+      <label class="btn cyan" style="cursor:pointer;">
+        📎 Attach Screenshot / Photo
+        <input type="file" id="lmFile" accept="image/*" style="display:none;" onchange="previewLearnFile(this)" />
+      </label>
+      <span id="lmFileHint" style="color:var(--muted); font-size:11px;">Or Ctrl+V paste an image</span>
+    </div>
+    <img id="lmPreview" class="thumb hidden" style="width:96px; height:96px;" />
+    <label id="lmArchiveWrap" class="row" style="font-size:11.5px; color:var(--muted); cursor:pointer;">
+      <input type="checkbox" id="lmArchive" style="width:auto;" /> Archive from active list after logging (uncheck to keep &amp; retry!)
+    </label>
+    <div class="row" style="justify-content:flex-end;">
+      <button class="btn" onclick="closeLearnModal()">Cancel</button>
+      <button class="btn amber" onclick="submitLearnModal()">🌱 Save Reflection</button>
+    </div>
+  </div>
+</div>
+
+<!-- Full-Size Image Lightbox -->
+<div class="modal-bg hidden" id="imgModal" onclick="this.classList.add('hidden')">
+  <img id="imgModalSrc" style="max-width:92vw; max-height:88vh; border-radius:12px; border:2px solid var(--cyan);" />
+</div>
+
+<input type="file" id="globalFilePicker" accept="image/*" style="display:none;" />
 <div class="toast" id="toast"></div>
 
 <script>
 const HDR = { 'Content-Type': 'application/json', 'X-Ekko-UI': '1' };
 const COLLAPSED_KEY = 'ekkoroot_collapsed_secs';
-const CACHE_KEY = 'ekkoroot_notes_cache_v1';
-const QUEUE_KEY = 'ekkoroot_offline_ops_v1';
+const CACHE_KEY = 'ekkoroot_notes_cache_v12';
+const QUEUE_KEY = 'ekkoroot_offline_ops_v12';
+const BOARD_KEY = 'ekkoroot_active_board';
+
+let ACTIVE_BOARD = localStorage.getItem(BOARD_KEY) || 'user1';
+let GROWTH_VIEW = 'wins';
 let CFG = {};
 let LAST_NOTES = null;
+let LAST_GOALS = [];
 let LAST_BRIEF = null;
+let OPEN_DRAWERS = new Set();
+let LEARN_CTX = null;
+let LEARN_DATA_URL = '';
+let PENDING_MEDIA_TARGET = null;
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -423,7 +594,7 @@ function toast(msg) {
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(el._t);
-  el._t = setTimeout(() => el.classList.remove('show'), 2600);
+  el._t = setTimeout(() => el.classList.remove('show'), 2800);
 }
 function getCollapsed() { try { return JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '{}'); } catch { return {}; } }
 window.setCollapsed = (name, isOpen) => { const c = getCollapsed(); c[name] = !isOpen; localStorage.setItem(COLLAPSED_KEY, JSON.stringify(c)); };
@@ -433,13 +604,8 @@ function saveQueue(q) { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); upda
 function updateSyncPill(offline = false) {
   const pill = document.getElementById('syncPill');
   const q = getQueue().length;
-  if (offline) {
-    pill.className = 'pill gold';
-    pill.textContent = q ? `📴 Offline (${q})` : '📴 Offline';
-  } else {
-    pill.className = 'pill green';
-    pill.textContent = q ? `↻ Syncing (${q})` : '● Synced';
-  }
+  pill.className = offline ? 'pill gold' : 'pill green';
+  pill.textContent = offline ? (q ? `📴 Offline (${q})` : '📴 Offline') : (q ? `↻ Syncing (${q})` : '● Synced');
 }
 
 function applyTheme(t) {
@@ -450,84 +616,402 @@ function applyTheme(t) {
 applyTheme(localStorage.getItem('ekkoroot_notes_theme') || 'dark');
 document.getElementById('btnTheme').onclick = () => applyTheme(document.body.classList.contains('light') ? 'dark' : 'light');
 
+function renderBoardPills(boards) {
+  if (!boards || !boards.length) return;
+  const bar = document.getElementById('boardBar');
+  bar.innerHTML = boards.map(b => `
+    <button class="board-pill ${b.id === ACTIVE_BOARD ? 'active' : ''}" data-board="${esc(b.id)}">
+      ${esc(b.icon)} ${esc(b.label)}
+    </button>
+  `).join('');
+  bar.querySelectorAll('.board-pill').forEach(btn => {
+    btn.onclick = () => {
+      ACTIVE_BOARD = btn.dataset.board;
+      localStorage.setItem(BOARD_KEY, ACTIVE_BOARD);
+      OPEN_DRAWERS.clear();
+      refreshAll();
+    };
+  });
+}
+
 function switchTab(tab) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-  ['notes', 'done', 'timers', 'settings'].forEach(t => {
+  ['notes', 'goals', 'done', 'timers', 'settings'].forEach(t => {
     document.getElementById('pane-' + t).classList.toggle('hidden', t !== tab);
   });
-  if (tab === 'done') loadAccomplished();
+  if (tab === 'goals') loadGoals();
+  if (tab === 'done') { loadAccomplished(); loadLearning(); }
   if (tab === 'timers') loadReminders();
   if (tab === 'settings') loadConfigUI();
 }
 document.querySelectorAll('.tab-btn').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
 
+window.setGrowthView = (v) => {
+  GROWTH_VIEW = v;
+  document.getElementById('accList').classList.toggle('hidden', v !== 'wins');
+  document.getElementById('learnList').classList.toggle('hidden', v !== 'learning');
+  document.getElementById('btnSubWins').className = v === 'wins' ? 'btn gold' : 'btn';
+  document.getElementById('btnSubLearn').className = v === 'learning' ? 'btn amber' : 'btn';
+};
+
+window.viewImage = (url) => {
+  document.getElementById('imgModalSrc').src = url;
+  document.getElementById('imgModal').classList.remove('hidden');
+};
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(fr.result);
+    fr.onerror = reject;
+    fr.readAsDataURL(file);
+  });
+}
+
+// Global file picker for attaching screenshots/photos to notes, goals, or accomplishments
+document.getElementById('globalFilePicker').onchange = async (e) => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!f || !PENDING_MEDIA_TARGET) return;
+  const data_url = await fileToDataUrl(f);
+  await uploadMediaToTarget(PENDING_MEDIA_TARGET, data_url, f.name);
+};
+
+async function uploadMediaToTarget(target, data_url, label = 'Screenshot') {
+  toast('📎 Uploading image...');
+  if (target.kind === 'note') {
+    await fetch(`/api/notes/${target.id}/media?board=${ACTIVE_BOARD}`, {
+      method: 'POST', headers: HDR, body: JSON.stringify({ data_url, label, board: ACTIVE_BOARD }),
+    });
+    toast('📎 Attached to note!');
+    loadNotes();
+  } else if (target.kind === 'accomplished') {
+    await fetch(`/api/accomplished/${target.id}/media`, {
+      method: 'POST', headers: HDR, body: JSON.stringify({ data_url, label }),
+    });
+    toast('📷 Memory photo attached to win!');
+    loadAccomplished();
+  } else if (target.kind === 'goal_step') {
+    await fetch(`/api/goals/${target.goalId}/steps/${target.stepId}`, {
+      method: 'PATCH', headers: HDR, body: JSON.stringify({ data_url }),
+    });
+    toast('📎 Attached to goal step!');
+    loadGoals();
+  }
+}
+
+window.pickMedia = (kind, id, extra = '') => {
+  PENDING_MEDIA_TARGET = kind === 'goal_step' ? { kind, goalId: id, stepId: extra } : { kind, id };
+  document.getElementById('globalFilePicker').click();
+};
+
+// Support Ctrl+V clipboard screenshot paste directly into Learning Modal OR open item drawer!
+window.addEventListener('paste', async (e) => {
+  const items = (e.clipboardData && e.clipboardData.items) || [];
+  for (const it of items) {
+    if (it.type && it.type.startsWith('image/')) {
+      const f = it.getAsFile();
+      if (!f) continue;
+      const dataUrl = await fileToDataUrl(f);
+      if (!document.getElementById('learnModal').classList.contains('hidden')) {
+        LEARN_DATA_URL = dataUrl;
+        const p = document.getElementById('lmPreview');
+        p.src = dataUrl; p.classList.remove('hidden');
+        document.getElementById('lmFileHint').textContent = 'Pasted screenshot ready!';
+        toast('📎 Pasted screenshot into reflection!');
+        return;
+      }
+      if (OPEN_DRAWERS.size > 0) {
+        const firstId = Array.from(OPEN_DRAWERS)[OPEN_DRAWERS.size - 1];
+        await uploadMediaToTarget({ kind: 'note', id: firstId }, dataUrl, 'Pasted screenshot');
+        return;
+      }
+    }
+  }
+});
+
 async function flushOfflineQueue() {
   const ops = getQueue();
   if (!ops.length) return false;
   try {
-    const res = await fetch('/api/sync', { method: 'POST', headers: HDR, body: JSON.stringify({ ops }) }).then(r => r.json());
-    if (res.ok) {
-      saveQueue([]);
-      toast(`Synced ${res.applied} offline change(s)!`);
-      return true;
-    }
+    const res = await fetch('/api/sync', { method: 'POST', headers: HDR, body: JSON.stringify({ board: ACTIVE_BOARD, ops }) }).then(r => r.json());
+    if (res.ok) { saveQueue([]); toast(`Synced ${res.applied} offline change(s)!`); return true; }
   } catch {}
   return false;
 }
 
+function sectionIcon(name) {
+  const low = name.toLowerCase();
+  if (low.includes('morning')) return '🌅';
+  if (low.includes('noon') || low.includes('afternoon')) return '☀️';
+  if (low.includes('night') || low.includes('evening')) return '🌙';
+  if (low.includes('ai') || low.includes('gemmie')) return '✨';
+  return '💡';
+}
+
 function renderNotesData(data) {
   LAST_NOTES = data;
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify(data)); } catch {}
+  LAST_GOALS = data.goals || LAST_GOALS;
+  renderBoardPills(data.boards);
+  try { localStorage.setItem(CACHE_KEY + '_' + ACTIVE_BOARD, JSON.stringify(data)); } catch {}
+
   const collapsed = getCollapsed();
   const sel = document.getElementById('selSection');
   const prevVal = sel.value;
-  sel.innerHTML = data.sections.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('');
+  sel.innerHTML = data.sections.map(s => `<option value="${esc(s.name)}">${sectionIcon(s.name)} ${esc(s.name)}</option>`).join('');
   if (prevVal && data.sections.some(s => s.name === prevVal)) sel.value = prevVal;
+
+  const gSel = document.getElementById('selGoalLink');
+  const prevG = gSel.value;
+  gSel.innerHTML = '<option value="">🎯 No Goal Link</option>' + (LAST_GOALS || []).map(g => `<option value="${esc(g.id)}">🎯 ${esc(g.title)}</option>`).join('');
+  if (prevG) gSel.value = prevG;
 
   document.getElementById('winBadge').textContent = data.today_wins ?? 0;
   document.getElementById('sectionsWrap').innerHTML = data.sections.map(sec => {
     const openCnt = sec.items.filter(x => !x.done).length;
-    const isOpen = !collapsed[sec.name];
-    const icon = sec.name.toLowerCase().includes('morning') ? '☀️'
-      : (sec.name.toLowerCase().includes('ai') || sec.name.toLowerCase().includes('gemmie')) ? '✨'
-      : '💡';
+    const defaultOpen = !(sec.name === 'Noon' || sec.name === 'Night') || sec.items.length > 0;
+    const isOpen = (sec.name in collapsed) ? !collapsed[sec.name] : defaultOpen;
     return `
       <details class="sec" ${isOpen ? 'open' : ''} ontoggle="setCollapsed('${esc(sec.name)}', this.open)">
         <summary>
-          <span>${icon} ${esc(sec.name)}</span>
+          <span>${sectionIcon(sec.name)} ${esc(sec.name)}</span>
           <span class="pill">${openCnt} open</span>
         </summary>
         <div class="sec-body">
-          ${sec.items.length ? sec.items.map(it => `
-            <div class="item ${it.done ? 'done' : ''}">
-              <input type="checkbox" ${it.done ? 'checked' : ''} onchange="toggleNote('${it.id}', this.checked)" />
-              <div class="item-text">${it.author ? `<span class="author-tag">${esc(it.author)}</span>` : ''}${esc(it.text)}</div>
-              <button class="icon-btn" title="Push to Phone" onclick="pushNoteToPhone('${esc(it.text)}')">📲</button>
-              <button class="icon-btn del" title="Delete" onclick="delNote('${it.id}')">✕</button>
-            </div>
-          `).join('') : '<div style="color:var(--muted); font-size:11.5px; padding:4px;">All clear here!</div>'}
+          ${sec.items.length ? sec.items.map(it => {
+            const pCnt = (it.progress || []).length;
+            const aCnt = (it.attachments || []).length;
+            const isDrawerOpen = OPEN_DRAWERS.has(it.id);
+            const metaBadge = (pCnt || aCnt) ? `<span style="font-size:10px;color:var(--cyan);margin-left:4px;">${pCnt ? `💬${pCnt}` : ''}${aCnt ? ` 📎${aCnt}` : ''}</span>` : '';
+            return `
+            <div class="item-wrap">
+              <div class="item ${it.done ? 'done' : ''}">
+                <input type="checkbox" ${it.done ? 'checked' : ''} onchange="toggleNote('${it.id}', this.checked)" />
+                <div class="item-text">
+                  ${it.author ? `<span class="author-tag">${esc(it.author)}</span>` : ''}${esc(it.text)}${it.goal_title ? `<span class="goal-tag">🎯 ${esc(it.goal_title)}</span>` : ''}${metaBadge}
+                </div>
+                <button class="icon-btn" title="Progress notes &amp; screenshots" onclick="toggleDrawer('${it.id}')">💬</button>
+                <button class="icon-btn learn" title="Log as Learning Opportunity" onclick="openLearnForNote('${it.id}')">🌱</button>
+                <button class="icon-btn" title="Push to Phone" onclick="pushNoteToPhone('${esc(it.text)}')">📲</button>
+                <button class="icon-btn del" title="Delete" onclick="delNote('${it.id}')">✕</button>
+              </div>
+              ${isDrawerOpen ? `
+                <div class="item-drawer">
+                  ${(it.progress || []).map(p => `<div class="prog-line"><strong>${esc(p.date)} ${esc(p.time)}</strong> · ${esc(p.text)}</div>`).join('')}
+                  ${(it.attachments || []).length ? `<div class="thumb-row">${it.attachments.map(a => `<img class="thumb" src="${esc(a.url)}" title="${esc(a.label || a.filename)}" onclick="viewImage('${esc(a.url)}')" />`).join('')}</div>` : ''}
+                  <div class="row">
+                    <input type="text" id="progInp-${it.id}" placeholder="Add progress note (or Ctrl+V screenshot)..." style="flex:1; font-size:11.5px; padding:4px 7px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addProgress('${it.id}');}" />
+                    <button class="btn cyan" style="padding:3px 7px; font-size:11px;" onclick="addProgress('${it.id}')">+ Note</button>
+                    <button class="btn" style="padding:3px 7px; font-size:11px;" onclick="pickMedia('note','${it.id}')" title="Attach screenshot or photo">📎</button>
+                  </div>
+                </div>
+              ` : ''}
+            </div>`;
+          }).join('') : '<div style="color:var(--muted); font-size:11.5px; padding:4px;">All clear here!</div>'}
         </div>
       </details>
     `;
   }).join('');
-  document.getElementById('statusTxt').textContent = `${data.open_count} open · ${data.today_wins ?? 0} wins today`;
+  document.getElementById('statusTxt').textContent = `${data.open_count} open · ${data.today_wins ?? 0} wins · ${data.learning_count ?? 0} learned`;
 }
+
+window.toggleDrawer = (id) => {
+  if (OPEN_DRAWERS.has(id)) OPEN_DRAWERS.delete(id);
+  else OPEN_DRAWERS.add(id);
+  if (LAST_NOTES) renderNotesData(LAST_NOTES);
+};
+
+window.addProgress = async (id) => {
+  const inp = document.getElementById('progInp-' + id);
+  const txt = (inp && inp.value || '').trim();
+  if (!txt) return;
+  inp.value = '';
+  await fetch(`/api/notes/${id}/progress?board=${ACTIVE_BOARD}`, {
+    method: 'POST', headers: HDR, body: JSON.stringify({ text: txt, board: ACTIVE_BOARD }),
+  });
+  toast('💬 Progress note saved!');
+  loadNotes();
+};
+
+/* === LEARNING OPPORTUNITY REFLECTION MODAL === */
+window.openLearnForNote = (id) => {
+  let found = null;
+  (LAST_NOTES?.sections || []).forEach(s => s.items.forEach(it => { if (it.id === id) found = it; }));
+  if (!found) return;
+  LEARN_CTX = { kind: 'note', noteId: id, task: found.text, goalTitle: found.goal_title || '' };
+  openLearnModal(found.text, true);
+};
+
+window.openLearnForStep = (goalId, stepId, goalTitle, stepText) => {
+  LEARN_CTX = { kind: 'goal_step', goalId, stepId, task: stepText, goalTitle };
+  openLearnModal(stepText, false);
+};
+
+function openLearnModal(taskText, showArchiveOpt) {
+  LEARN_DATA_URL = '';
+  document.getElementById('lmTaskLabel').textContent = taskText;
+  document.getElementById('lmTakeaway').value = '';
+  document.getElementById('lmPreview').classList.add('hidden');
+  document.getElementById('lmFileHint').textContent = 'Or Ctrl+V paste an image';
+  document.getElementById('lmArchiveWrap').classList.toggle('hidden', !showArchiveOpt);
+  document.getElementById('lmArchive').checked = false;
+  document.getElementById('learnModal').classList.remove('hidden');
+  setTimeout(() => document.getElementById('lmTakeaway').focus(), 40);
+}
+
+window.closeLearnModal = () => {
+  document.getElementById('learnModal').classList.add('hidden');
+  LEARN_CTX = null;
+  LEARN_DATA_URL = '';
+};
+
+window.previewLearnFile = async (input) => {
+  const f = input.files && input.files[0];
+  if (!f) return;
+  LEARN_DATA_URL = await fileToDataUrl(f);
+  const p = document.getElementById('lmPreview');
+  p.src = LEARN_DATA_URL; p.classList.remove('hidden');
+  document.getElementById('lmFileHint').textContent = f.name;
+};
+
+window.submitLearnModal = async () => {
+  if (!LEARN_CTX) return;
+  const takeaway = document.getElementById('lmTakeaway').value.trim();
+  const payload = {
+    board: ACTIVE_BOARD,
+    task: LEARN_CTX.task,
+    takeaway: takeaway || 'Adjusting approach for next time.',
+    goal_title: LEARN_CTX.goalTitle || '',
+    data_url: LEARN_DATA_URL || '',
+  };
+  if (LEARN_CTX.kind === 'note' && document.getElementById('lmArchive').checked) {
+    payload.archive_note_id = LEARN_CTX.noteId;
+  }
+  if (LEARN_CTX.kind === 'goal_step') {
+    payload.goal_id = LEARN_CTX.goalId;
+    payload.step_id = LEARN_CTX.stepId;
+  }
+  await fetch('/api/learning', { method: 'POST', headers: HDR, body: JSON.stringify(payload) });
+  closeLearnModal();
+  toast('🌱 Reflection logged — every step teaches something!');
+  refreshAll();
+  loadGoals();
+  loadLearning();
+};
 
 async function loadNotes() {
   try {
     await flushOfflineQueue();
-    const data = await fetch('/api/notes', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
+    const data = await fetch(`/api/notes?board=${ACTIVE_BOARD}`, { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
     updateSyncPill(false);
     renderNotesData(data);
   } catch {
     updateSyncPill(true);
     try {
-      const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      const cached = JSON.parse(localStorage.getItem(CACHE_KEY + '_' + ACTIVE_BOARD) || 'null');
       if (cached) renderNotesData(cached);
     } catch {}
   }
 }
 
+/* === GOALS TAB (SHORT-TERM ↔ LONG-TERM) === */
+async function loadGoals() {
+  try {
+    const res = await fetch('/api/goals?board=all', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
+    LAST_GOALS = res.goals || [];
+    const wrap = document.getElementById('goalsList');
+    if (!LAST_GOALS.length) {
+      wrap.innerHTML = '<div class="card" style="text-align:center;color:var(--muted);">Add a Long-Term Goal above, then break it into tiny Short-Term steps!</div>';
+      return;
+    }
+    wrap.innerHTML = LAST_GOALS.map(g => {
+      const st = g.stats || { total: 0, wins: 0, learnings: 0, pct: 0 };
+      const bLbl = g.board === 'shared' ? '🤝 Shared' : g.board === 'user2' ? '💜 Partner' : '👤 Personal';
+      return `
+        <div class="goal-card">
+          <div class="row" style="justify-content:space-between; align-items:flex-start;">
+            <div>
+              <strong style="color:var(--gold); font-size:13.5px;">🎯 ${esc(g.title)}</strong>
+              <div style="font-size:11px; color:var(--muted); margin-top:2px;">
+                ${bLbl}${g.target_date ? ` · Target: ${esc(g.target_date)}` : ''}${g.why ? ` — ${esc(g.why)}` : ''}
+              </div>
+            </div>
+            <button class="icon-btn del" title="Delete goal" onclick="delGoal('${esc(g.id)}')">✕</button>
+          </div>
+          <div class="prog-bar"><div style="width:${st.pct}%"></div></div>
+          <div class="row" style="justify-content:space-between; font-size:11px; color:var(--muted);">
+            <span>🏆 ${st.wins}/${st.total} steps done (${st.pct}%)</span>
+            <span>🌱 ${st.learnings} learning moment${st.learnings === 1 ? '' : 's'}</span>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:5px;">
+            ${(g.steps || []).map(s => `
+              <div class="step-row ${esc(s.status)}">
+                <input type="checkbox" ${s.status === 'done' ? 'checked' : ''} style="margin-top:2px; width:14px; height:14px; accent-color:var(--cyan);" onchange="toggleStep('${esc(g.id)}','${esc(s.id)}', this.checked)" />
+                <div style="flex:1;">
+                  <div style="${s.status === 'done' ? 'text-decoration:line-through;' : ''}">${esc(s.text)}</div>
+                  ${s.reflection ? `<div style="font-size:11px; color:var(--amber); margin-top:2px;">🌱 ${esc(s.reflection)}</div>` : ''}
+                  ${(s.attachments || []).length ? `<div class="thumb-row">${s.attachments.map(a => `<img class="thumb" src="${esc(a.url)}" onclick="viewImage('${esc(a.url)}')" />`).join('')}</div>` : ''}
+                </div>
+                <button class="icon-btn learn" title="Log as Learning Opportunity" onclick="openLearnForStep('${esc(g.id)}','${esc(s.id)}','${esc(g.title)}','${esc(s.text)}')">🌱</button>
+                <button class="icon-btn" title="Attach screenshot/photo" onclick="pickMedia('goal_step','${esc(g.id)}','${esc(s.id)}')">📎</button>
+                <button class="icon-btn del" title="Remove step" onclick="delStep('${esc(g.id)}','${esc(s.id)}')">✕</button>
+              </div>
+            `).join('')}
+          </div>
+          <div class="row">
+            <input id="stepInp-${esc(g.id)}" type="text" placeholder="Add a short-term step toward this goal..." style="flex:1; font-size:11.5px; padding:5px 7px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addStep('${esc(g.id)}');}" />
+            <button class="btn cyan" style="padding:4px 8px;" onclick="addStep('${esc(g.id)}')">+ Step</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch {}
+}
+
+document.getElementById('goalForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const title = document.getElementById('gTitle').value.trim();
+  if (!title) return;
+  await fetch('/api/goals', {
+    method: 'POST', headers: HDR,
+    body: JSON.stringify({
+      title,
+      why: document.getElementById('gWhy').value.trim(),
+      board: document.getElementById('gBoard').value,
+      target_date: document.getElementById('gDate').value,
+    }),
+  });
+  e.target.reset();
+  toast('🎯 Long-term goal added!');
+  loadGoals(); loadNotes();
+};
+
+window.addStep = async (gid) => {
+  const inp = document.getElementById('stepInp-' + gid);
+  const text = (inp && inp.value || '').trim();
+  if (!text) return;
+  inp.value = '';
+  await fetch(`/api/goals/${gid}/steps`, { method: 'POST', headers: HDR, body: JSON.stringify({ text }) });
+  loadGoals();
+};
+window.toggleStep = async (gid, sid, done) => {
+  await fetch(`/api/goals/${gid}/steps/${sid}`, {
+    method: 'PATCH', headers: HDR, body: JSON.stringify({ status: done ? 'done' : 'open' }),
+  });
+  if (done) toast('🏆 Step completed & logged to Wins!');
+  loadGoals(); loadNotes();
+};
+window.delStep = async (gid, sid) => {
+  await fetch(`/api/goals/${gid}/steps/${sid}`, { method: 'DELETE', headers: HDR });
+  loadGoals();
+};
+window.delGoal = async (gid) => {
+  if (!confirm('Delete this Long-Term Goal?')) return;
+  await fetch(`/api/goals/${gid}`, { method: 'DELETE', headers: HDR });
+  loadGoals(); loadNotes();
+};
+
+/* === GROWTH TAB (WINS + MEMORY PHOTOS + LEARNING LOG) === */
 async function loadAccomplished() {
   try {
     const data = await fetch('/api/accomplished', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
@@ -536,7 +1020,7 @@ async function loadAccomplished() {
     document.getElementById('winBadge').textContent = data.today_count;
     const wrap = document.getElementById('accList');
     if (!data.days.length) {
-      wrap.innerHTML = '<div class="card" style="text-align:center; color:var(--muted);">Check off any task in Notes and your wins will celebrate right here! 🎉</div>';
+      wrap.innerHTML = '<div class="card" style="text-align:center; color:var(--muted);">Check off any task and your wins will celebrate right here! 🎉</div>';
       return;
     }
     wrap.innerHTML = data.days.map(d => `
@@ -547,15 +1031,19 @@ async function loadAccomplished() {
         </summary>
         <div class="sec-body">
           ${d.items.map(it => `
-            <div class="item">
-              <span style="color:var(--green); font-weight:800;">✓</span>
-              <div class="item-text">
-                ${it.time ? `<span style="font-size:10px; color:var(--muted); margin-right:4px;">${esc(it.time)}</span>` : ''}
-                ${it.author ? `<span class="author-tag">${esc(it.author)}</span>` : ''}
-                ${esc(it.text)}
+            <div class="item-wrap">
+              <div class="item">
+                <span style="color:var(--green); font-weight:800;">✓</span>
+                <div class="item-text">
+                  ${it.time ? `<span style="font-size:10px; color:var(--muted); margin-right:4px;">${esc(it.time)}</span>` : ''}
+                  ${it.author ? `<span class="author-tag">${esc(it.author)}</span>` : ''}
+                  ${esc(it.text)}
+                </div>
+                <button class="icon-btn" title="Attach memory photo to this win" onclick="pickMedia('accomplished','${it.id}')">📷</button>
+                <button class="icon-btn" title="Restore back to Morning Notes" onclick="restoreWin('${it.id}')">↩</button>
+                <button class="icon-btn del" title="Remove from log" onclick="delWin('${it.id}')">✕</button>
               </div>
-              <button class="icon-btn" title="Restore back to Morning Notes" onclick="restoreWin('${it.id}')">↩</button>
-              <button class="icon-btn del" title="Remove from log" onclick="delWin('${it.id}')">✕</button>
+              ${(it.attachments || []).length ? `<div class="thumb-row" style="margin-left:18px;">${it.attachments.map(a => `<img class="thumb" src="${esc(a.url)}" onclick="viewImage('${esc(a.url)}')" />`).join('')}</div>` : ''}
             </div>
           `).join('')}
         </div>
@@ -564,6 +1052,34 @@ async function loadAccomplished() {
   } catch {}
 }
 
+async function loadLearning() {
+  try {
+    const data = await fetch('/api/learning', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
+    document.getElementById('statLearning').textContent = data.total_count ?? 0;
+    const wrap = document.getElementById('learnList');
+    const items = data.items || [];
+    if (!items.length) {
+      wrap.innerHTML = '<div class="card" style="text-align:center; color:var(--muted);">Tap 🌱 next to any task or goal step to log a healthy Learning Opportunity reflection!</div>';
+      return;
+    }
+    wrap.innerHTML = items.map(x => `
+      <div class="card" style="margin-bottom:8px; border-left:3px solid var(--amber);">
+        <div class="row" style="justify-content:space-between; font-size:11px; color:var(--muted);">
+          <span>🌱 <strong>${esc(x.date)} ${esc(x.time)}</strong>${x.goal_title ? ` · 🎯 ${esc(x.goal_title)}` : ''}</span>
+          <button class="icon-btn del" onclick="delLearning('${esc(x.id)}')">✕</button>
+        </div>
+        <div style="font-weight:700; margin-top:4px;">${esc(x.task)}</div>
+        <div style="font-size:12px; color:var(--amber); margin-top:4px; line-height:1.4;"><em>Next time:</em> ${esc(x.takeaway)}</div>
+        ${x.attachment ? `<div class="thumb-row"><img class="thumb" src="${esc(x.attachment.url)}" onclick="viewImage('${esc(x.attachment.url)}')" /></div>` : ''}
+      </div>
+    `).join('');
+  } catch {}
+}
+
+window.delLearning = async (id) => {
+  await fetch(`/api/learning/${id}`, { method: 'DELETE', headers: HDR });
+  loadLearning(); loadNotes();
+};
 window.restoreWin = async (id) => {
   await fetch(`/api/accomplished/${id}/restore`, { method: 'POST', headers: HDR, body: '{}' });
   toast('Restored to Morning / Today');
@@ -574,6 +1090,7 @@ window.delWin = async (id) => {
   loadAccomplished(); loadNotes();
 };
 
+/* === TIMERS TAB === */
 window.toggleRemMode = () => {
   const isDaily = document.getElementById('rMode').value === 'daily';
   document.getElementById('rEveryWrap').classList.toggle('hidden', isDaily);
@@ -583,8 +1100,7 @@ window.toggleRemMode = () => {
 async function loadReminders() {
   try {
     const data = await fetch('/api/reminders', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
-    const list = document.getElementById('remList');
-    list.innerHTML = (data.reminders || []).map(r => `
+    document.getElementById('remList').innerHTML = (data.reminders || []).map(r => `
       <div class="card" style="margin-bottom:8px;">
         <div class="row" style="justify-content:space-between;">
           <label class="row" style="cursor:pointer; font-weight:800; color:${r.enabled ? 'var(--cyan)' : 'var(--muted)'};">
@@ -592,7 +1108,7 @@ async function loadReminders() {
             ${esc(r.title)}
           </label>
           <div class="row">
-            <button class="btn" style="padding:2px 6px; font-size:10.5px;" onclick="testRem('${r.id}')" title="Send test notification now">🔔 Test</button>
+            <button class="btn" style="padding:2px 6px; font-size:10.5px;" onclick="testRem('${r.id}')">🔔 Test</button>
             <button class="icon-btn del" onclick="delRem('${r.id}')">✕</button>
           </div>
         </div>
@@ -608,18 +1124,9 @@ async function loadReminders() {
   } catch {}
 }
 
-window.patchRem = async (id, body) => {
-  await fetch(`/api/reminders/${id}`, { method: 'PATCH', headers: HDR, body: JSON.stringify(body) });
-  loadReminders();
-};
-window.delRem = async (id) => {
-  await fetch(`/api/reminders/${id}`, { method: 'DELETE', headers: HDR });
-  loadReminders();
-};
-window.testRem = async (id) => {
-  await fetch(`/api/reminders/${id}/test`, { method: 'POST', headers: HDR, body: '{}' });
-  toast('🔔 Test reminder popup sent!');
-};
+window.patchRem = async (id, body) => { await fetch(`/api/reminders/${id}`, { method: 'PATCH', headers: HDR, body: JSON.stringify(body) }); loadReminders(); };
+window.delRem = async (id) => { await fetch(`/api/reminders/${id}`, { method: 'DELETE', headers: HDR }); loadReminders(); };
+window.testRem = async (id) => { await fetch(`/api/reminders/${id}/test`, { method: 'POST', headers: HDR, body: '{}' }); toast('🔔 Test reminder sent!'); };
 
 document.getElementById('remForm').onsubmit = async (e) => {
   e.preventDefault();
@@ -643,6 +1150,7 @@ document.getElementById('remForm').onsubmit = async (e) => {
   loadReminders();
 };
 
+/* === SANCTUARY BOARD SYNC + 1-CLICK PULL TO NOTES === */
 async function loadBoard() {
   try {
     const b = await fetch('/api/board', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
@@ -653,20 +1161,32 @@ async function loadBoard() {
     document.getElementById('boardPill').textContent = b.online ? `${b.messages.length} synced` : 'Offline';
     const list = document.getElementById('boardList');
     if (!b.online) { list.innerHTML = `<div style="color:var(--muted); font-size:11.5px;">Board unreachable (${esc(b.board_url)}). Local Markdown stays synced!</div>`; return; }
-    list.innerHTML = (b.messages || []).slice(0, 10).map(m => `
+    list.innerHTML = (b.messages || []).slice(0, 12).map(m => {
+      const pullTxt = (m.title ? `${m.title}: ` : '') + (m.body || '').slice(0, 160);
+      return `
       <div class="board-card">
         <div class="row" style="justify-content:space-between; font-size:10.5px; color:var(--muted);">
           <span><strong style="color:var(--cyan);">@${esc(m.author)}</strong> · ${esc(m.kind)}</span>
           <div class="row">
+            <button class="btn cyan" style="padding:1px 5px; font-size:10px;" onclick="pullBoardItem('${esc(pullTxt)}','${esc(m.author || 'Board')}')" title="Copy straight into your active Notes board">＋ Notes</button>
             ${m.kind === 'proposal' ? `<button class="btn green" style="padding:1px 5px; font-size:10px;" onclick="boardStatus(${m.id},'approved')">✓</button><button class="btn red" style="padding:1px 5px; font-size:10px;" onclick="boardStatus(${m.id},'denied')">✕</button>` : `<button class="btn" style="padding:1px 5px; font-size:10px;" onclick="boardStatus(${m.id},'done')">Done</button>`}
           </div>
         </div>
         ${m.title ? `<strong style="font-size:12px;">${esc(m.title)}</strong>` : ''}
         <div style="font-size:11.5px; color:var(--text); opacity:0.9;">${esc((m.body || '').slice(0, 180))}</div>
       </div>
-    `).join('') || '<div style="color:var(--muted); font-size:11.5px;">No open board items.</div>';
+    `;
+    }).join('') || '<div style="color:var(--muted); font-size:11.5px;">No open board items.</div>';
   } catch {}
 }
+
+window.pullBoardItem = async (text, author) => {
+  await fetch(`/api/board/pull?board=${ACTIVE_BOARD}`, {
+    method: 'POST', headers: HDR, body: JSON.stringify({ text, author, board: ACTIVE_BOARD }),
+  });
+  toast('📋 Pulled into your Notes!');
+  loadNotes();
+};
 
 window.toggleProviderFields = () => {
   const isCli = document.getElementById('cAiProvider').value === 'cli';
@@ -678,6 +1198,8 @@ async function loadConfigUI() {
   try {
     const res = await fetch('/api/config', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
     CFG = res.config || {};
+    document.getElementById('cUser1').value = CFG.user1_name || 'Me';
+    document.getElementById('cUser2').value = CFG.user2_name || 'Partner';
     document.getElementById('cNotesFile').value = CFG.notes_file || '';
     document.getElementById('cAllowLan').checked = CFG.listen_host === '0.0.0.0';
     document.getElementById('cBoardOn').checked = Boolean(CFG.board_sync_enabled);
@@ -712,28 +1234,22 @@ async function loadConfigUI() {
 
 window.toggleNote = async (id, done) => {
   try {
-    await fetch(`/api/notes/${id}`, { method: 'PATCH', headers: HDR, body: JSON.stringify({ done }) });
+    await fetch(`/api/notes/${id}?board=${ACTIVE_BOARD}`, { method: 'PATCH', headers: HDR, body: JSON.stringify({ done, board: ACTIVE_BOARD }) });
     if (done) toast('🏆 Logged to Accomplished!');
     loadNotes();
   } catch {
-    const q = getQueue(); q.push({ op: 'toggle', id, done }); saveQueue(q);
-    if (LAST_NOTES) {
-      LAST_NOTES.sections.forEach(s => s.items.forEach(it => { if (it.id === id) it.done = done; }));
-      renderNotesData(LAST_NOTES);
-    }
-    toast('📴 Queued for auto-sync on Home WiFi');
+    const q = getQueue(); q.push({ op: 'toggle', board: ACTIVE_BOARD, id, done }); saveQueue(q);
+    if (LAST_NOTES) { LAST_NOTES.sections.forEach(s => s.items.forEach(it => { if (it.id === id) it.done = done; })); renderNotesData(LAST_NOTES); }
+    toast('📴 Queued for auto-sync');
   }
 };
 window.delNote = async (id) => {
   try {
-    await fetch(`/api/notes/${id}`, { method: 'DELETE', headers: HDR });
+    await fetch(`/api/notes/${id}?board=${ACTIVE_BOARD}`, { method: 'DELETE', headers: HDR });
     loadNotes();
   } catch {
-    const q = getQueue(); q.push({ op: 'delete', id }); saveQueue(q);
-    if (LAST_NOTES) {
-      LAST_NOTES.sections.forEach(s => { s.items = s.items.filter(it => it.id !== id); });
-      renderNotesData(LAST_NOTES);
-    }
+    const q = getQueue(); q.push({ op: 'delete', board: ACTIVE_BOARD, id }); saveQueue(q);
+    if (LAST_NOTES) { LAST_NOTES.sections.forEach(s => { s.items = s.items.filter(it => it.id !== id); }); renderNotesData(LAST_NOTES); }
   }
 };
 window.pushNoteToPhone = async (text) => {
@@ -759,7 +1275,7 @@ document.getElementById('btnMic').onclick = async () => {
     inp.placeholder = '⏳ Transcribing locally on CPU...';
     const res = await fetch('/api/voice/stop', { method: 'POST', headers: HDR, body: '{}' }).then(r => r.json());
     btn.className = 'btn cyan'; btn.textContent = '🎙️';
-    inp.placeholder = 'Add a morning note or dictate with 🎙️...';
+    inp.placeholder = 'Add a note or dictate with 🎙️...';
     if (res.ok && res.text) { inp.value = (inp.value.trim() + ' ' + res.text).trim(); inp.focus(); }
     else if (!res.ok) { inp.placeholder = '⚠️ ' + (res.error || 'Dictation failed'); }
   }
@@ -771,19 +1287,20 @@ document.getElementById('addForm').onsubmit = async (e) => {
   const txt = inp.value.trim();
   if (!txt) return;
   const sec = document.getElementById('selSection').value || 'Morning / Today';
+  const goal_id = document.getElementById('selGoalLink').value || '';
   inp.value = '';
   try {
     await fetch('/api/notes', {
       method: 'POST', headers: HDR,
-      body: JSON.stringify({ section: sec, text: txt, sync_board: document.getElementById('chkPostBoard').checked }),
+      body: JSON.stringify({ board: ACTIVE_BOARD, section: sec, text: txt, goal_id, sync_board: document.getElementById('chkPostBoard').checked }),
     });
     loadNotes();
     if (document.getElementById('chkPostBoard').checked) loadBoard();
   } catch {
-    const q = getQueue(); q.push({ op: 'add', section: sec, text: txt }); saveQueue(q);
+    const q = getQueue(); q.push({ op: 'add', board: ACTIVE_BOARD, section: sec, text: txt }); saveQueue(q);
     if (LAST_NOTES) {
       const target = LAST_NOTES.sections.find(s => s.name === sec) || LAST_NOTES.sections[0];
-      target.items.push({ id: 'tmp-' + Date.now(), section: sec, done: false, author: '', text: txt });
+      target.items.push({ id: 'tmp-' + Date.now(), section: sec, done: false, author: '', text: txt, progress: [], attachments: [] });
       renderNotesData(LAST_NOTES);
     }
     toast('📴 Saved offline — will auto-sync on Home WiFi!');
@@ -795,7 +1312,7 @@ window.saveBriefToNotes = async () => {
   const line = LAST_BRIEF.reply.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 2).join(' · ').slice(0, 240);
   await fetch('/api/notes', {
     method: 'POST', headers: HDR,
-    body: JSON.stringify({ section: 'From Gemmie & AI', author: LAST_BRIEF.model || 'AI', text: line }),
+    body: JSON.stringify({ board: ACTIVE_BOARD, section: 'From Gemmie & AI', author: LAST_BRIEF.model || 'AI', text: line }),
   });
   loadNotes();
 };
@@ -807,7 +1324,7 @@ document.getElementById('btnAiBrief').onclick = async () => {
   box.textContent = '✨ Asking your configured AI for a Morning Brief...';
   const res = await fetch('/api/ai/ask', {
     method: 'POST', headers: HDR,
-    body: JSON.stringify({ prompt: 'Give me a friendly 3-bullet morning game plan from my open notes & board items!' }),
+    body: JSON.stringify({ prompt: 'Give me a friendly 3-bullet game plan from my open notes & board items!' }),
   }).then(r => r.json());
   if (res.ok) {
     LAST_BRIEF = res;
@@ -832,11 +1349,11 @@ document.getElementById('btnTestPush').onclick = async () => {
 };
 
 document.getElementById('btnClearDone').onclick = async () => {
-  const res = await fetch('/api/notes/clear-done', { method: 'POST', headers: HDR, body: '{}' }).then(r => r.json());
-  toast(res.archived ? `🏆 Archived ${res.archived} win(s) to Done!` : 'No checked items to archive');
+  const res = await fetch(`/api/notes/clear-done?board=${ACTIVE_BOARD}`, { method: 'POST', headers: HDR, body: JSON.stringify({ board: ACTIVE_BOARD }) }).then(r => r.json());
+  toast(res.archived ? `🏆 Archived ${res.archived} win(s) to Growth!` : 'No checked items to archive');
   loadNotes();
 };
-document.getElementById('btnOpenFile').onclick = () => fetch('/api/notes/open-file', { method: 'POST', headers: HDR, body: '{}' });
+document.getElementById('btnOpenFile').onclick = () => fetch(`/api/notes/open-file?board=${ACTIVE_BOARD}`, { method: 'POST', headers: HDR, body: JSON.stringify({ board: ACTIVE_BOARD }) });
 document.getElementById('btnRefresh').onclick = () => refreshAll();
 
 document.getElementById('cfgForm').onsubmit = async (e) => {
@@ -844,6 +1361,8 @@ document.getElementById('cfgForm').onsubmit = async (e) => {
   await fetch('/api/config', {
     method: 'PUT', headers: HDR,
     body: JSON.stringify({
+      user1_name: document.getElementById('cUser1').value.trim() || 'Me',
+      user2_name: document.getElementById('cUser2').value.trim() || 'Partner',
       notes_file: document.getElementById('cNotesFile').value,
       listen_host: document.getElementById('cAllowLan').checked ? '0.0.0.0' : '127.0.0.1',
       board_sync_enabled: document.getElementById('cBoardOn').checked,
@@ -877,7 +1396,7 @@ document.getElementById('cfgForm').onsubmit = async (e) => {
 window.addEventListener('online', () => { flushOfflineQueue().then(() => refreshAll()); });
 window.refreshAll = async () => { await Promise.all([loadNotes(), loadBoard()]); };
 refreshAll();
-setInterval(loadNotes, 6000);
+setInterval(loadNotes, 7000);
 setInterval(loadBoard, 30000);
 </script>
 </body>

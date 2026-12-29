@@ -5,7 +5,11 @@
 
 A tiny, **zero-pip-dependency** collapsible taskbar notes drawer for Linux (KDE Plasma, GNOME, XFCE) designed for humans AND any AI agent (local Ollama, Open WebUI, LM Studio, Claude, Gemini CLI, cron scripts, or remote OpenAI-compatible APIs) to share one clean morning checklist.
 
-## Features
+## Features (v1.2)
+- **👥 Couples & Multi-User Boards (`Me` · `Partner` · `🤝 Shared`):** Each person gets their own private plain-Markdown board (`Morning-Notes.md`, `Morning-Notes-Partner.md`) PLUS a shared household/couples board (`Morning-Notes-Shared.md`), with customizable board names right in `⚙️ Setup`.
+- **🌅 Morning / ☀️ Noon / 🌙 Night Rhythm + 🎯 Linked Short→Long-Term Goals:** Organize daily tasks by time of day and link short-term milestones directly to Long-Term Goals with live completion progress bars.
+- **🌱 Learning Opportunities (Healthy Growth Over "Failure"):** Reframe missed steps or tough experiments with a gentle `🌱` button that prompts *"What happened, and what could be done differently next time?"* — saved cleanly to `Morning-Notes-Learning.md` and displayed beside your wins in the **🏆 Growth** tab.
+- **💬 Progress Notes & 📎 Screenshot / Memory Photo Attachments:** Expand any task to log timestamped progress updates and attach bug screenshots (with **`Ctrl+V` clipboard paste!**) or celebration memory photos on accomplishments (`Morning-Notes-Media/`).
 - **Modifiable System Tray Interactions (Native KDE StatusNotifierItem):**
   - **Single Left-Click:** Pops open a snappy **Quick-Entry Note** bar (Enter to save & auto-close!).
   - **Double Left-Click:** Opens/collapses the full collapsible Morning Notes window.

@@ -1,5 +1,7 @@
 {
   "notes_file": "~/Documents/Morning-Notes.md",
+  "user1_name": "Me",
+  "user2_name": "Partner",
   "listen_host": "127.0.0.1",
   "listen_port": 8765,
   "api_token": "",
