@@ -18,5 +18,12 @@
   "stt_python": "",
   "stt_model": "base.en",
   "stt_endpoint_url": "",
+  "phone_push_enabled": false,
+  "phone_push_provider": "ntfy",
+  "phone_push_url": "",
+  "phone_push_token": "",
+  "quiet_hours_enabled": true,
+  "quiet_start": "23:00",
+  "quiet_end": "08:00",
   "theme": "dark"
 }

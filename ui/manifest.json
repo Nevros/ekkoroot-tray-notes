@@ -1,0 +1,22 @@
+{
+  "name": "EkkoRoot Morning Notes",
+  "short_name": "EkkoNotes",
+  "description": "Collapsible morning checklist, Accomplished log, reminders & AI notes synced with your Linux PC.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1020",
+  "theme_color": "#121a30",
+  "icons": [
+    {
+      "src": "/assets/ekkoroot-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/ekkoroot-icon-64.png",
+      "sizes": "64x64",
+      "type": "image/png"
+    }
+  ]
+}

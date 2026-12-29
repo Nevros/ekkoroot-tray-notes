@@ -11,6 +11,9 @@ A tiny, **zero-pip-dependency** collapsible taskbar notes drawer for Linux (KDE 
   - **Double Left-Click:** Opens/collapses the full collapsible Morning Notes window.
   - **Right-Click:** Full tray context menu.
   - All tray click actions + double-click timing are customizable right inside `⚙️ Settings`!
+- **🏆 Accomplished Log (`Morning-Notes-Accomplished.md`):** Every task you check off is automatically logged by date & time into a motivating **🏆 Done** tab (with Today's Wins counter & 1-click `↩ Restore`).
+- **⏰ Recurring & Timed Tray Reminders:** Built-in **⏰ Timers** tab for interval popups (e.g. *Drink Water every 45 min*) or daily clock reminders (*Take Meds at 09:00*) with native desktop notifications (`notify-send`) and **Quiet Hours**.
+- **📱 Installable Android PWA + Offline Auto-Sync + Phone Push:** Enable **Allow Home WiFi / Tailscale Sync** in `⚙️ Setup`, open your LAN/Tailscale URL on Android, and tap **Add to Home Screen**. Offline edits queue automatically and sync back to your PC as soon as you're on WiFi — plus 1-click **📲 Phone Push** via `ntfy` or any webhook!
 - **100% Local Privacy-First Voice Dictation (`🎙️`):** Built right into both the 1-click Quick-Entry bar and full drawer using PipeWire (`pw-record`) + CPU-only `faster-whisper` (`0 MB` GPU VRAM!) — or point it at any OpenAI-compatible Whisper endpoint.
 - **Plain Markdown First (`~/Documents/Morning-Notes.md`):** Editable in the taskbar popup, in Kate/Obsidian/VS Code, OR directly by any local AI CLI — auto-reloads live!
 - **Universal Incoming AI Webhook (`http://127.0.0.1:8765`):** Any self-hosted AI, local agent, or automation script can read or push notes via simple JSON HTTP calls (with optional Bearer token protection).

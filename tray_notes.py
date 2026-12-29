@@ -1,13 +1,10 @@
 #!/usr/bin/env python3
 """
-EkkoRoot Tray Notes — Collapsible Taskbar Morning Board & Universal AI Notes Listener
+EkkoRoot Tray Notes v1.1 — Collapsible Taskbar Morning Board, Accomplished Log,
+Recurring Reminders, Local Voice Dictation, Android PWA Auto-Sync & Universal AI Listener.
 Crafted by EkkoRoot Works (MIT License)
 
-Zero third-party pip dependencies! Uses Python stdlib + native Linux GTK3 / AyatanaAppIndicator3 / WebKit2.
-- Backed by a clean plain-text Markdown file (e.g. ~/Documents/Morning-Notes.md)
-- Listens on a local HTTP API so ANY AI, script, or agent can read & add notes
-- Optionally syncs two-way with a remote Board API (e.g. Astral Sanctuary Command Board)
-- Connects to ANY Ollama or OpenAI-compatible AI endpoint (local or remote) for Morning Briefs
+Zero third-party pip dependencies! Uses Python stdlib + native Linux GTK3 / KDE StatusNotifierItem / WebKit2.
 """
 
 from __future__ import annotations
@@ -20,6 +17,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -36,7 +34,7 @@ APP_DIR = Path(__file__).resolve().parent
 UI_DIR = APP_DIR / "ui"
 ASSETS_DIR = APP_DIR / "assets"
 CONFIG_PATH = APP_DIR / "config.json"
-EXAMPLE_CONFIG_PATH = APP_DIR / "config.example.json"
+REMINDERS_PATH = APP_DIR / "reminders.json"
 
 DEFAULT_SECTIONS = [
     "Morning / Today",
@@ -46,29 +44,64 @@ DEFAULT_SECTIONS = [
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "notes_file": str(Path.home() / "Documents" / "Morning-Notes.md"),
-    "listen_host": "127.0.0.1",
+    "listen_host": "127.0.0.1",             # Set to "0.0.0.0" to allow Home WiFi / Tailscale Android PWA sync!
     "listen_port": 8765,
     "api_token": "",
     "board_sync_enabled": False,
     "board_url": "",
     "board_author": "User",
-    "ai_provider": "ollama",  # 'cli' | 'ollama' | 'openai'
+    "ai_provider": "ollama",                # 'cli' | 'ollama' | 'openai'
+    "ai_cli_cmd": "agy -p --output-format text --disable-slash-commands --print-timeout 60s",
     "ai_endpoint_url": "http://127.0.0.1:11434",
     "ai_model": "qwen3.5:9b",
     "ai_api_key": "",
-    "ai_cli_cmd": "agy -p --output-format text --disable-slash-commands --print-timeout 60s",
     "tray_left_click": "quick_entry",       # 'quick_entry' | 'toggle_full' | 'open_markdown' | 'ai_brief' | 'voice_note'
     "tray_double_click": "toggle_full",     # 'toggle_full' | 'quick_entry' | 'open_markdown' | 'ai_brief' | 'voice_note'
     "tray_double_click_ms": 280,
     "stt_provider": "faster_whisper",       # 'faster_whisper' | 'openai_whisper'
-    "stt_python": "",                       # Python binary with faster-whisper (auto-detected if blank)
+    "stt_python": "",
     "stt_model": "base.en",
-    "stt_endpoint_url": "",                 # Optional OpenAI-compatible /v1/audio/transcriptions URL
+    "stt_endpoint_url": "",
+    "phone_push_enabled": False,
+    "phone_push_provider": "ntfy",          # 'ntfy' | 'webhook'
+    "phone_push_url": "",                   # e.g. https://ntfy.sh/your-private-topic or http://192.168.1.100:8090/notes
+    "phone_push_token": "",
+    "quiet_hours_enabled": True,
+    "quiet_start": "23:00",
+    "quiet_end": "08:00",
     "theme": "dark",
 }
 
+DEFAULT_REMINDERS: list[dict[str, Any]] = [
+    {
+        "id": "rem-water",
+        "title": "Drink Water",
+        "message": "Quick hydration check! Take a few sips of water.",
+        "mode": "interval",         # 'interval' | 'daily'
+        "every_min": 45,
+        "daily_time": "09:00",
+        "enabled": True,
+        "notify_phone": False,
+        "last_fired": 0.0,
+        "last_fired_date": "",
+    },
+    {
+        "id": "rem-stretch",
+        "title": "Stretch & Posture Check",
+        "message": "Drop your shoulders, unclench your jaw, and look away from the screen for 20s.",
+        "mode": "interval",
+        "every_min": 90,
+        "daily_time": "12:00",
+        "enabled": False,
+        "notify_phone": False,
+        "last_fired": 0.0,
+        "last_fired_date": "",
+    },
+]
+
 file_lock = threading.RLock()
 config_lock = threading.RLock()
+reminders_lock = threading.RLock()
 voice_lock = threading.RLock()
 voice_state: dict[str, Any] = {"proc": None, "wav": "/tmp/ekkoroot_voice.wav", "recording": False}
 unread_ai_count = 0
@@ -76,8 +109,12 @@ last_seen_mtime = 0.0
 tray_status_callback = None
 
 
+def now_date() -> str:
+    return datetime.now().strftime("%Y-%m-%d")
+
+
 def now_hm() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M")
+    return datetime.now().strftime("%H:%M")
 
 
 def load_config() -> dict[str, Any]:
@@ -103,6 +140,8 @@ def save_config(patch: dict[str, Any]) -> dict[str, Any]:
                 cfg[k] = patch[k]
         cfg["listen_port"] = int(cfg.get("listen_port") or 8765)
         cfg["board_sync_enabled"] = bool(cfg.get("board_sync_enabled"))
+        cfg["phone_push_enabled"] = bool(cfg.get("phone_push_enabled"))
+        cfg["quiet_hours_enabled"] = bool(cfg.get("quiet_hours_enabled"))
         cfg["tray_double_click_ms"] = max(150, min(800, int(cfg.get("tray_double_click_ms") or 280)))
         CONFIG_PATH.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
         return cfg
@@ -127,13 +166,24 @@ def get_notes_path() -> Path:
     return p
 
 
+def get_accomplished_path() -> Path:
+    notes_p = get_notes_path()
+    acc_p = notes_p.with_name(f"{notes_p.stem}-Accomplished.md")
+    if not acc_p.exists():
+        acc_p.write_text(
+            "# Accomplished Log — Things You Knocked Out!\n"
+            "*Auto-recorded by EkkoRoot Tray Notes whenever you check off a task.*\n\n",
+            encoding="utf-8",
+        )
+    return acc_p
+
+
 def _note_id(section: str, idx: int, text: str) -> str:
     raw = f"{section}::{idx}::{text}".encode("utf-8", errors="ignore")
     return hashlib.sha1(raw).hexdigest()[:10]
 
 
 def parse_markdown_notes(md: str) -> tuple[str, list[dict[str, Any]]]:
-    """Parse Markdown headings (## Section) and task bullets (- [ ] / - [x] / - text) cleanly."""
     preamble_lines: list[str] = []
     sections: list[dict[str, Any]] = []
     current: dict[str, Any] | None = None
@@ -180,7 +230,6 @@ def parse_markdown_notes(md: str) -> tuple[str, list[dict[str, Any]]]:
         elif line.strip():
             current["extra_lines"].append(line)
 
-    # Ensure core default sections always exist cleanly
     existing_lower = {s["name"].lower() for s in sections}
     for dsec in DEFAULT_SECTIONS:
         if dsec.lower() not in existing_lower:
@@ -206,16 +255,131 @@ def serialize_markdown_notes(preamble: str, sections: list[dict[str, Any]]) -> s
     return "\n".join(out).rstrip() + "\n"
 
 
+# === ACCOMPLISHED LOG (PLAIN MARKDOWN GROUPED BY DATE) ===
+def parse_accomplished(md: str) -> list[dict[str, Any]]:
+    days: list[dict[str, Any]] = []
+    cur: dict[str, Any] | None = None
+    for raw in md.splitlines():
+        line = raw.rstrip()
+        m_d = re.match(r"^##\s+(\d{4}-\d{2}-\d{2})\s*$", line)
+        if m_d:
+            cur = {"date": m_d.group(1), "items": []}
+            days.append(cur)
+            continue
+        if cur is None:
+            continue
+        m_it = re.match(r"^\s*[-*]\s+\[[xX]\]\s+(?:\[(\d{2}:\d{2})\]\s+)?(.+)$", line)
+        if m_it:
+            tm = m_it.group(1) or ""
+            body = m_it.group(2).strip()
+            author = ""
+            m_auth = re.match(r"^\*\(([^)]+)\)\*\s*(.+)$", body)
+            if m_auth:
+                author = m_auth.group(1).strip()
+                body = m_auth.group(2).strip()
+            idx = len(cur["items"])
+            cur["items"].append({
+                "id": _note_id(cur["date"], idx, body),
+                "date": cur["date"],
+                "time": tm,
+                "author": author,
+                "text": body,
+            })
+    return days
+
+
+def serialize_accomplished(days: list[dict[str, Any]]) -> str:
+    out = [
+        "# Accomplished Log — Things You Knocked Out!",
+        "*Auto-recorded by EkkoRoot Tray Notes whenever you check off a task.*",
+        "",
+    ]
+    for d in days:
+        if not d["items"]:
+            continue
+        out.append(f"## {d['date']}")
+        for it in d["items"]:
+            tm = f"[{it['time']}] " if it.get("time") else ""
+            auth = f"*({it['author']})* " if it.get("author") else ""
+            out.append(f"- [x] {tm}{auth}{it['text']}")
+        out.append("")
+    return "\n".join(out).rstrip() + "\n"
+
+
+def record_accomplished(text: str, author: str = "") -> None:
+    clean = text.strip().replace("\n", " ")
+    if not clean:
+        return
+    today = now_date()
+    tm = now_hm()
+    with file_lock:
+        p = get_accomplished_path()
+        days = parse_accomplished(p.read_text(encoding="utf-8"))
+        day = next((d for d in days if d["date"] == today), None)
+        if day is None:
+            day = {"date": today, "items": []}
+            days.insert(0, day)
+        # Deduplicate same win on same day
+        if any(it["text"].lower() == clean.lower() for it in day["items"]):
+            return
+        day["items"].insert(0, {
+            "id": _note_id(today, len(day["items"]), clean),
+            "date": today,
+            "time": tm,
+            "author": author.strip()[:32],
+            "text": clean,
+        })
+        p.write_text(serialize_accomplished(days), encoding="utf-8")
+
+
+def read_accomplished_state() -> dict[str, Any]:
+    with file_lock:
+        p = get_accomplished_path()
+        days = parse_accomplished(p.read_text(encoding="utf-8"))
+        today = now_date()
+        today_cnt = sum(len(d["items"]) for d in days if d["date"] == today)
+        total_cnt = sum(len(d["items"]) for d in days)
+        return {
+            "file": str(p),
+            "today_count": today_cnt,
+            "total_count": total_cnt,
+            "days": days,
+        }
+
+
+def delete_accomplished_item(acc_id: str, restore_to_notes: bool = False) -> dict[str, Any] | None:
+    with file_lock:
+        p = get_accomplished_path()
+        days = parse_accomplished(p.read_text(encoding="utf-8"))
+        target = None
+        for d in days:
+            for i, it in enumerate(d["items"]):
+                if it["id"] == acc_id:
+                    target = d["items"].pop(i)
+                    break
+            if target:
+                break
+        if not target:
+            return None
+        p.write_text(serialize_accomplished(days), encoding="utf-8")
+    if restore_to_notes:
+        add_note_item("Morning / Today", target["text"], author=target.get("author", ""), done=False)
+    return target
+
+
 def read_notes_state() -> dict[str, Any]:
     with file_lock:
         p = get_notes_path()
         raw = p.read_text(encoding="utf-8")
         preamble, sections = parse_markdown_notes(raw)
         open_count = sum(1 for s in sections for it in s["items"] if not it["done"])
+        acc = read_accomplished_state()
         return {
             "notes_file": str(p),
             "mtime": p.stat().st_mtime,
             "open_count": open_count,
+            "today_wins": acc["today_count"],
+            "total_wins": acc["total_count"],
             "unread_ai": unread_ai_count,
             "sections": sections,
             "markdown": raw,
@@ -237,6 +401,10 @@ def add_note_item(section_name: str, text: str, author: str = "", done: bool = F
         if sec is None:
             sec = {"name": sec_target, "items": [], "extra_lines": []}
             sections.append(sec)
+        # Deduplicate exact text in same section (helps offline Android sync!)
+        existing = next((it for it in sec["items"] if it["text"].lower() == clean_text.lower()), None)
+        if existing:
+            return existing
         new_item = {
             "id": _note_id(sec["name"], len(sec["items"]), clean_text),
             "section": sec["name"],
@@ -247,6 +415,8 @@ def add_note_item(section_name: str, text: str, author: str = "", done: bool = F
         sec["items"].append(new_item)
         p.write_text(serialize_markdown_notes(preamble, sections), encoding="utf-8")
 
+    if done:
+        record_accomplished(clean_text, author=clean_author)
     if clean_author and clean_author.lower() not in ("echo", "me", "user"):
         unread_ai_count += 1
         notify_tray_badge()
@@ -254,6 +424,7 @@ def add_note_item(section_name: str, text: str, author: str = "", done: bool = F
 
 
 def patch_note_item(note_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
+    newly_done = False
     with file_lock:
         p = get_notes_path()
         preamble, sections = parse_markdown_notes(p.read_text(encoding="utf-8"))
@@ -261,8 +432,11 @@ def patch_note_item(note_id: str, patch: dict[str, Any]) -> dict[str, Any] | Non
         for sec in sections:
             for it in sec["items"]:
                 if it["id"] == note_id:
+                    was_done = bool(it["done"])
                     if "done" in patch:
                         it["done"] = bool(patch["done"])
+                        if it["done"] and not was_done:
+                            newly_done = True
                     if "text" in patch and str(patch["text"]).strip():
                         it["text"] = str(patch["text"]).strip().replace("\n", " ")
                     if "author" in patch:
@@ -274,7 +448,9 @@ def patch_note_item(note_id: str, patch: dict[str, Any]) -> dict[str, Any] | Non
         if not found:
             return None
         p.write_text(serialize_markdown_notes(preamble, sections), encoding="utf-8")
-        return found
+    if newly_done and found:
+        record_accomplished(found["text"], author=found.get("author", ""))
+    return found
 
 
 def delete_note_item(note_id: str) -> bool:
@@ -294,17 +470,191 @@ def delete_note_item(note_id: str) -> bool:
 
 
 def clear_done_items() -> int:
+    archived: list[tuple[str, str]] = []
     with file_lock:
         p = get_notes_path()
         preamble, sections = parse_markdown_notes(p.read_text(encoding="utf-8"))
-        cleared = 0
         for sec in sections:
-            kept = [it for it in sec["items"] if not it["done"]]
-            cleared += len(sec["items"]) - len(kept)
+            kept = []
+            for it in sec["items"]:
+                if it["done"]:
+                    archived.append((it["text"], it.get("author", "")))
+                else:
+                    kept.append(it)
             sec["items"] = kept
-        if cleared:
+        if archived:
             p.write_text(serialize_markdown_notes(preamble, sections), encoding="utf-8")
-        return cleared
+    for txt, auth in archived:
+        record_accomplished(txt, author=auth)
+    return len(archived)
+
+
+# === RECURRING & TIMED REMINDERS + DESKTOP & PHONE PUSH NOTIFICATIONS ===
+def load_reminders() -> list[dict[str, Any]]:
+    with reminders_lock:
+        if not REMINDERS_PATH.exists():
+            REMINDERS_PATH.write_text(json.dumps(DEFAULT_REMINDERS, indent=2), encoding="utf-8")
+            return json.loads(json.dumps(DEFAULT_REMINDERS))
+        try:
+            data = json.loads(REMINDERS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                return data
+        except Exception:
+            pass
+        return json.loads(json.dumps(DEFAULT_REMINDERS))
+
+
+def save_reminders(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    with reminders_lock:
+        REMINDERS_PATH.write_text(json.dumps(items, indent=2), encoding="utf-8")
+        return items
+
+
+def is_in_quiet_hours(cfg: dict[str, Any]) -> bool:
+    if not cfg.get("quiet_hours_enabled"):
+        return False
+    try:
+        sh, sm = [int(x) for x in str(cfg.get("quiet_start", "23:00")).split(":")]
+        eh, em = [int(x) for x in str(cfg.get("quiet_end", "08:00")).split(":")]
+        now = datetime.now()
+        cur = now.hour * 60 + now.minute
+        s_m = sh * 60 + sm
+        e_m = eh * 60 + em
+        if s_m < e_m:
+            return s_m <= cur < e_m
+        return cur >= s_m or cur < e_m
+    except Exception:
+        return False
+
+
+def send_desktop_notification(title: str, body: str) -> bool:
+    icon = str(ASSETS_DIR / "ekkoroot-icon-64.png")
+    if shutil.which("notify-send"):
+        try:
+            subprocess.Popen(
+                ["notify-send", "-a", "EkkoRoot Morning Notes", "-i", icon, title[:100], body[:300]],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return True
+        except Exception:
+            return False
+    return False
+
+
+def send_phone_push(title: str, body: str, priority: str = "default") -> dict[str, Any]:
+    """Push a notification to Android via ntfy (self-hosted or ntfy.sh) OR any generic JSON webhook."""
+    cfg = load_config()
+    if not cfg.get("phone_push_enabled"):
+        return {"ok": False, "error": "Phone Push is disabled in Settings"}
+    url = (cfg.get("phone_push_url") or "").strip()
+    if not url:
+        return {"ok": False, "error": "Set Phone Push URL (e.g. https://ntfy.sh/your-topic) in Settings"}
+
+    provider = (cfg.get("phone_push_provider") or "ntfy").lower()
+    token = (cfg.get("phone_push_token") or "").strip()
+    try:
+        if provider == "ntfy":
+            hdrs = {
+                "Title": title[:100],
+                "Priority": priority,
+                "Tags": "sparkles",
+            }
+            if token:
+                hdrs["Authorization"] = f"Bearer {token}"
+            req = urllib.request.Request(url, data=body.encode("utf-8"), headers=hdrs, method="POST")
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                return {"ok": 200 <= resp.status < 300, "status": resp.status}
+        else:
+            hdrs = {"Content-Type": "application/json"}
+            if token:
+                hdrs["Authorization"] = f"Bearer {token}"
+            payload = json.dumps({"title": title, "message": body, "source": "ekkoroot-tray-notes"}).encode("utf-8")
+            req = urllib.request.Request(url, data=payload, headers=hdrs, method="POST")
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                return {"ok": 200 <= resp.status < 300, "status": resp.status}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+def trigger_reminder(rem: dict[str, Any], force: bool = False) -> dict[str, Any]:
+    title = f"⏰ {rem.get('title', 'Reminder')}"
+    body = rem.get("message") or rem.get("title") or "Time to check in!"
+    desk_ok = send_desktop_notification(title, body)
+    phone_res = None
+    if rem.get("notify_phone") or force:
+        cfg = load_config()
+        if cfg.get("phone_push_enabled") and (cfg.get("phone_push_url") or "").strip():
+            phone_res = send_phone_push(title, body)
+    return {"ok": True, "desktop": desk_ok, "phone": phone_res}
+
+
+def reminder_scheduler_loop() -> None:
+    while True:
+        time.sleep(20)
+        try:
+            cfg = load_config()
+            if is_in_quiet_hours(cfg):
+                continue
+            now_ts = time.time()
+            today = now_date()
+            hm = now_hm()
+            rems = load_reminders()
+            changed = False
+            for r in rems:
+                if not r.get("enabled"):
+                    continue
+                mode = r.get("mode", "interval")
+                if mode == "interval":
+                    every_sec = max(1, int(r.get("every_min") or 45)) * 60
+                    last_f = float(r.get("last_fired") or 0.0)
+                    if last_f == 0.0:
+                        # Initialize timer cleanly on first boot so it waits 1 full interval
+                        r["last_fired"] = now_ts
+                        changed = True
+                    elif now_ts - last_f >= every_sec:
+                        r["last_fired"] = now_ts
+                        changed = True
+                        trigger_reminder(r)
+                elif mode == "daily":
+                    target_hm = str(r.get("daily_time") or "09:00").strip()
+                    if hm == target_hm and r.get("last_fired_date") != today:
+                        r["last_fired_date"] = today
+                        r["last_fired"] = now_ts
+                        changed = True
+                        trigger_reminder(r)
+            if changed:
+                save_reminders(rems)
+        except Exception:
+            pass
+
+
+# === NETWORK INFO HELPER (FOR EASY ANDROID PWA CONNECTION ON HOME WIFI / TAILSCALE) ===
+def get_network_urls(port: int) -> list[str]:
+    urls: list[str] = []
+    try:
+        out = subprocess.check_output(["ip", "-4", "-o", "addr", "show"], text=True, timeout=2)
+        for line in out.splitlines():
+            m = re.search(r"\binet\s+(\d+\.\d+\.\d+\.\d+)/", line)
+            if not m:
+                continue
+            ip = m.group(1)
+            if not ip.startswith("127.") and not ip.startswith("172.17.") and not ip.startswith("172.18."):
+                u = f"http://{ip}:{port}"
+                if u not in urls:
+                    urls.append(u)
+    except Exception:
+        pass
+    if not urls:
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.connect(("8.8.8.8", 80))
+            ip = s.getsockname()[0]
+            s.close()
+            urls.append(f"http://{ip}:{port}")
+        except Exception:
+            pass
+    return urls
 
 
 # === OPTIONAL REMOTE BOARD SYNC (E.G. BIFROST SANCTUARY COMMAND BOARD) ===
@@ -346,7 +696,7 @@ def post_to_board(text: str, author: str = "", kind: str = "todo", title: str = 
     if not cfg.get("board_sync_enabled") or not base:
         return {"ok": False, "error": "Board sync not enabled"}
     payload = {
-        "author": author or cfg.get("board_author") or "Echo",
+        "author": author or cfg.get("board_author") or "User",
         "kind": kind,
         "title": title[:120] if title else text[:60],
         "body": text[:4000],
@@ -395,7 +745,6 @@ def ask_configured_ai(prompt: str, add_as_note: bool = False) -> dict[str, Any]:
             argv = shlex.split(cli_cmd)
             argv[0] = os.path.expanduser(argv[0])
             full_prompt = f"{sys_msg}\n\n{user_msg}"
-            # If '{prompt}' placeholder is present, replace it; otherwise append prompt as final arg
             if "{prompt}" in argv:
                 argv = [full_prompt if a == "{prompt}" else a for a in argv]
             else:
@@ -539,7 +888,6 @@ def stop_voice_and_transcribe() -> dict[str, Any]:
 
     if provider == "openai_whisper" and (cfg.get("stt_endpoint_url") or "").strip():
         try:
-            # Lightweight multipart/form-data upload using stdlib only
             url = cfg["stt_endpoint_url"].rstrip("/")
             if not url.endswith("/audio/transcriptions"):
                 url = f"{url}/v1/audio/transcriptions"
@@ -575,10 +923,10 @@ def stop_voice_and_transcribe() -> dict[str, Any]:
         return {"ok": False, "error": f"Voice transcription error: {e}"}
 
 
-# === LOCAL HTTP API & WEB UI SERVER ===
+# === LOCAL HTTP API, PWA SERVER & ANDROID OFFLINE AUTO-SYNC ===
 class NotesRequestHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args: Any) -> None:
-        return  # quiet background server
+        return
 
     def _send_json(self, code: int, obj: Any) -> None:
         raw = json.dumps(obj).encode("utf-8")
@@ -586,7 +934,7 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Token, X-Ekko-UI")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
         self.end_headers()
         self.wfile.write(raw)
@@ -613,7 +961,6 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
         auth = (self.headers.get("Authorization") or "").strip()
         if auth == f"Bearer {tok}" or self.headers.get("X-API-Token") == tok:
             return True
-        # Always allow local UI origin requests without token if coming from localhost webview
         host = (self.client_address[0] or "")
         if host in ("127.0.0.1", "::1") and self.headers.get("X-Ekko-UI") == "1":
             return True
@@ -635,12 +982,24 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             self._send_bytes(200, (UI_DIR / "index.html").read_bytes(), "text/html; charset=utf-8")
             return
+        if path == "/manifest.json":
+            self._send_bytes(200, (UI_DIR / "manifest.json").read_bytes(), "application/manifest+json")
+            return
+        if path == "/sw.js":
+            self._send_bytes(200, (UI_DIR / "sw.js").read_bytes(), "application/javascript; charset=utf-8")
+            return
         if path == "/assets/ekkoroot-icon.svg":
             self._send_bytes(200, (ASSETS_DIR / "ekkoroot-icon.svg").read_bytes(), "image/svg+xml")
             return
+        if path == "/assets/ekkoroot-icon-512.png" and (ASSETS_DIR / "ekkoroot-icon-512.png").exists():
+            self._send_bytes(200, (ASSETS_DIR / "ekkoroot-icon-512.png").read_bytes(), "image/png")
+            return
+        if path == "/assets/ekkoroot-icon-64.png" and (ASSETS_DIR / "ekkoroot-icon-64.png").exists():
+            self._send_bytes(200, (ASSETS_DIR / "ekkoroot-icon-64.png").read_bytes(), "image/png")
+            return
         if path == "/api/health":
             st = read_notes_state()
-            self._send_json(200, {"ok": True, "open_count": st["open_count"], "unread_ai": unread_ai_count})
+            self._send_json(200, {"ok": True, "version": "1.1", "open_count": st["open_count"], "today_wins": st["today_wins"], "unread_ai": unread_ai_count})
             return
 
         if not self._check_auth():
@@ -653,11 +1012,18 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
                 return
             self._send_json(200, st)
             return
+        if path == "/api/accomplished":
+            self._send_json(200, read_accomplished_state())
+            return
+        if path == "/api/reminders":
+            self._send_json(200, {"reminders": load_reminders()})
+            return
         if path == "/api/board":
             self._send_json(200, fetch_board_messages())
             return
         if path == "/api/config":
-            self._send_json(200, {"config": load_config()})
+            cfg = load_config()
+            self._send_json(200, {"config": cfg, "network_urls": get_network_urls(int(cfg.get("listen_port") or 8765))})
             return
 
         self._send_json(404, {"ok": False, "error": "Not found"})
@@ -680,21 +1046,48 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(400, {"ok": False, "error": "Missing 'text' field"})
                 return
             author = str(body.get("author") or ("AI" if path == "/api/webhook" else "")).strip()
-            default_sec = "From Gemmie & AI" if (author and author.lower() not in ("echo", "me")) else "Morning / Today"
+            default_sec = "From Gemmie & AI" if (author and author.lower() not in ("echo", "me", "user")) else "Morning / Today"
             section = str(body.get("section") or default_sec).strip()
             item = add_note_item(section, text, author=author, done=bool(body.get("done", False)))
             board_res = None
+            phone_res = None
             if body.get("sync_board"):
                 try:
-                    board_res = post_to_board(text, author=author or "Echo", kind=str(body.get("kind") or "todo"))
+                    board_res = post_to_board(text, author=author or "User", kind=str(body.get("kind") or "todo"))
                 except Exception as e:
                     board_res = {"ok": False, "error": str(e)}
-            self._send_json(200, {"ok": True, "item": item, "board": board_res, "state": read_notes_state()})
+            if body.get("notify_phone"):
+                phone_res = send_phone_push(f"Note from {author or 'EkkoRoot'}", text)
+            self._send_json(200, {"ok": True, "item": item, "board": board_res, "phone": phone_res, "state": read_notes_state()})
+            return
+
+        if path == "/api/sync":
+            # Batch-apply queued offline Android PWA actions cleanly upon reconnecting to Home WiFi / Tailscale!
+            ops = body.get("ops") or []
+            applied = 0
+            for op in ops:
+                kind = op.get("op")
+                if kind == "add" and op.get("text"):
+                    add_note_item(str(op.get("section") or "Morning / Today"), str(op["text"]), author=str(op.get("author") or ""), done=bool(op.get("done", False)))
+                    applied += 1
+                elif kind == "toggle" and op.get("id"):
+                    patch_note_item(str(op["id"]), {"done": bool(op.get("done", True))})
+                    applied += 1
+                elif kind == "delete" and op.get("id"):
+                    delete_note_item(str(op["id"]))
+                    applied += 1
+            self._send_json(200, {
+                "ok": True,
+                "applied": applied,
+                "notes": read_notes_state(),
+                "accomplished": read_accomplished_state(),
+                "reminders": load_reminders(),
+            })
             return
 
         if path == "/api/notes/clear-done":
             n = clear_done_items()
-            self._send_json(200, {"ok": True, "cleared": n, "state": read_notes_state()})
+            self._send_json(200, {"ok": True, "archived": n, "state": read_notes_state(), "accomplished": read_accomplished_state()})
             return
 
         if path == "/api/notes/mark-read":
@@ -707,6 +1100,51 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
             p = get_notes_path()
             subprocess.Popen(["xdg-open", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self._send_json(200, {"ok": True, "path": str(p)})
+            return
+
+        if path == "/api/reminders":
+            title = str(body.get("title") or "").strip()
+            if not title:
+                self._send_json(400, {"ok": False, "error": "Reminder title required"})
+                return
+            rems = load_reminders()
+            new_rem = {
+                "id": f"rem-{hashlib.sha1(f'{time.time()}{title}'.encode()).hexdigest()[:8]}",
+                "title": title[:80],
+                "message": str(body.get("message") or title).strip()[:240],
+                "mode": "daily" if body.get("mode") == "daily" else "interval",
+                "every_min": max(1, int(body.get("every_min") or 45)),
+                "daily_time": str(body.get("daily_time") or "09:00").strip()[:5],
+                "enabled": bool(body.get("enabled", True)),
+                "notify_phone": bool(body.get("notify_phone", False)),
+                "last_fired": time.time(),
+                "last_fired_date": "",
+            }
+            rems.append(new_rem)
+            save_reminders(rems)
+            self._send_json(200, {"ok": True, "reminder": new_rem, "reminders": rems})
+            return
+
+        m_rtest = re.match(r"^/api/reminders/([^/]+)/test$", path)
+        if m_rtest:
+            rid = m_rtest.group(1)
+            rems = load_reminders()
+            rem = next((r for r in rems if r["id"] == rid), None)
+            if not rem:
+                self._send_json(404, {"ok": False, "error": "Reminder not found"})
+                return
+            res = trigger_reminder(rem, force=True)
+            self._send_json(200, res)
+            return
+
+        if path == "/api/phone/push":
+            title = str(body.get("title") or "EkkoRoot Morning Notes").strip()
+            msg = str(body.get("message") or body.get("text") or "").strip()
+            if not msg:
+                self._send_json(400, {"ok": False, "error": "Empty push message"})
+                return
+            res = send_phone_push(title, msg)
+            self._send_json(200 if res.get("ok") else 502, res)
             return
 
         if path == "/api/board/post":
@@ -737,6 +1175,15 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
             self._send_json(200 if res.get("ok") else 500, res)
             return
 
+        m_rest = re.match(r"^/api/accomplished/([a-f0-9]+)/restore$", path)
+        if m_rest:
+            restored = delete_accomplished_item(m_rest.group(1), restore_to_notes=True)
+            if not restored:
+                self._send_json(404, {"ok": False, "error": "Accomplished item not found"})
+                return
+            self._send_json(200, {"ok": True, "restored": restored, "notes": read_notes_state(), "accomplished": read_accomplished_state()})
+            return
+
         self._send_json(404, {"ok": False, "error": "Not found"})
 
     def do_PATCH(self) -> None:
@@ -759,6 +1206,29 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "item": updated, "state": read_notes_state()})
             return
 
+        m_rem = re.match(r"^/api/reminders/([^/]+)$", path)
+        if m_rem:
+            rid = m_rem.group(1)
+            rems = load_reminders()
+            target = next((r for r in rems if r["id"] == rid), None)
+            if not target:
+                self._send_json(404, {"ok": False, "error": "Reminder not found"})
+                return
+            for k in ("title", "message", "mode", "daily_time"):
+                if k in body:
+                    target[k] = str(body[k]).strip()
+            if "every_min" in body:
+                target["every_min"] = max(1, int(body["every_min"]))
+            if "enabled" in body:
+                target["enabled"] = bool(body["enabled"])
+                if target["enabled"]:
+                    target["last_fired"] = time.time()
+            if "notify_phone" in body:
+                target["notify_phone"] = bool(body["notify_phone"])
+            save_reminders(rems)
+            self._send_json(200, {"ok": True, "reminder": target, "reminders": rems})
+            return
+
         m_board = re.match(r"^/api/board/(\d+)$", path)
         if m_board:
             try:
@@ -778,7 +1248,7 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
             try:
                 body = self._read_json()
                 cfg = save_config(body)
-                self._send_json(200, {"ok": True, "config": cfg})
+                self._send_json(200, {"ok": True, "config": cfg, "network_urls": get_network_urls(int(cfg.get("listen_port") or 8765))})
             except Exception as e:
                 self._send_json(400, {"ok": False, "error": str(e)})
             return
@@ -792,6 +1262,22 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
         if m_note:
             ok = delete_note_item(m_note.group(1))
             self._send_json(200 if ok else 404, {"ok": ok, "state": read_notes_state()})
+            return
+        m_acc = re.match(r"^/api/accomplished/([a-f0-9]+)$", parsed.path)
+        if m_acc:
+            ok = bool(delete_accomplished_item(m_acc.group(1), restore_to_notes=False))
+            self._send_json(200 if ok else 404, {"ok": ok, "accomplished": read_accomplished_state()})
+            return
+        m_rem = re.match(r"^/api/reminders/([^/]+)$", parsed.path)
+        if m_rem:
+            rid = m_rem.group(1)
+            rems = load_reminders()
+            kept = [r for r in rems if r["id"] != rid]
+            if len(kept) == len(rems):
+                self._send_json(404, {"ok": False, "error": "Reminder not found"})
+                return
+            save_reminders(kept)
+            self._send_json(200, {"ok": True, "reminders": kept})
             return
         self._send_json(404, {"ok": False, "error": "Not found"})
 
@@ -846,7 +1332,6 @@ SNI_INTROSPECTION_XML = """
 
 
 def png_to_sni_argb32(png_path: str) -> list[tuple[int, int, bytes]]:
-    """Convert a PNG icon into KDE StatusNotifierItem network-byte-order ARGB32 pixmap list."""
     import gi
     gi.require_version("GdkPixbuf", "2.0")
     from gi.repository import GdkPixbuf
@@ -863,7 +1348,6 @@ def png_to_sni_argb32(png_path: str) -> list[tuple[int, int, bytes]]:
         row_off = y * stride
         for x in range(w):
             p = row_off + x * 4
-            # RGBA -> ARGB (big-endian / network byte order)
             out[pos] = raw[p + 3]
             out[pos + 1] = raw[p]
             out[pos + 2] = raw[p + 1]
@@ -880,54 +1364,68 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
     gi.require_version("WebKit2", "4.1")
     from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2
 
-    url = f"http://{host}:{port}/"
+    # Local UI connects via 127.0.0.1 even if server listens on 0.0.0.0 for LAN/Android PWA sync!
+    ui_host = "127.0.0.1" if host in ("0.0.0.0", "::", "") else host
+    url = f"http://{ui_host}:{port}/"
     icon_path = str(ASSETS_DIR / "ekkoroot-icon-64.png")
 
-    # Clean dark styling for native GTK Quick-Entry popup & Right-Click tray menu
+    # High-contrast Breeze-proof dark CSS (background-image: none stops KDE Breeze from blanking buttons!)
     css = Gtk.CssProvider()
     css.load_from_data(b"""
         window.ekko-popup {
-            background-color: #0f172a;
+            background-color: #0d1528;
+            background-image: none;
             color: #eef4ff;
             border: 1px solid #38f2d8;
-            border-radius: 10px;
         }
-        window.ekko-popup entry, window.ekko-popup combobox button {
-            background: #091020;
+        window.ekko-popup entry {
+            background-color: #080e1c;
+            background-image: none;
+            color: #eef4ff;
+            caret-color: #38f2d8;
+            border: 1px solid #334155;
+            border-radius: 6px;
+            padding: 6px 8px;
+        }
+        window.ekko-popup combobox button {
+            background-color: #15213d;
+            background-image: none;
             color: #eef4ff;
             border: 1px solid #334155;
             border-radius: 6px;
-            padding: 5px 8px;
+            padding: 4px 8px;
         }
         window.ekko-popup button.ekko-save {
-            background: #f5c26b;
+            background-color: #f5c26b;
+            background-image: none;
+            box-shadow: none;
             color: #0b1020;
             font-weight: bold;
-            border-radius: 6px;
-            padding: 5px 12px;
-        }
-        window.ekko-popup button.ekko-menu-btn {
-            background: transparent;
-            color: #eef4ff;
             border: none;
             border-radius: 6px;
+            padding: 6px 14px;
+        }
+        window.ekko-popup button.ekko-menu-btn {
+            background-color: #16223d;
+            background-image: none;
+            box-shadow: none;
+            color: #eef4ff;
+            border: 1px solid #27385c;
+            border-radius: 7px;
             padding: 7px 12px;
         }
         window.ekko-popup button.ekko-menu-btn:hover {
-            background: #1e293b;
+            background-color: #1f3157;
+            border-color: #38f2d8;
             color: #38f2d8;
         }
-        window.ekko-popup label.ekko-title {
-            color: #f5c26b;
-            font-weight: bold;
-        }
     """)
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_USER)
 
     # 1. Main Full Collapsible Notes Drawer Window
     win = Gtk.Window(title="EkkoRoot Morning Notes")
-    win.set_default_size(450, 660)
-    win.set_size_request(360, 420)
+    win.set_default_size(455, 675)
+    win.set_size_request(360, 440)
     win.set_resizable(True)
     win.set_icon_from_file(icon_path)
     win.set_skip_taskbar_hint(True)
@@ -983,7 +1481,7 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
     quick_win.get_style_context().add_class("ekko-popup")
     quick_win.set_decorated(False)
     quick_win.set_resizable(False)
-    quick_win.set_default_size(410, 128)
+    quick_win.set_default_size(420, 134)
     quick_win.set_skip_taskbar_hint(True)
     quick_win.set_keep_above(True)
     quick_win.set_icon_from_file(icon_path)
@@ -992,10 +1490,13 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
     qbox.set_border_width(12)
 
     qhead = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-    qlbl = Gtk.Label(label="⚡ Quick Note (Enter to Save · Esc to Close)")
-    qlbl.get_style_context().add_class("ekko-title")
+    qlbl = Gtk.Label()
+    qlbl.set_markup('<span foreground="#f5c26b" weight="bold">⚡ Quick Note (Enter to Save · Esc to Close)</span>')
     qlbl.set_xalign(0.0)
-    qopen_full = Gtk.Button(label="Full Window ↗")
+    qopen_full = Gtk.Button()
+    qopen_lbl = Gtk.Label()
+    qopen_lbl.set_markup('<span foreground="#38f2d8" weight="bold">Full ↗</span>')
+    qopen_full.add(qopen_lbl)
     qopen_full.get_style_context().add_class("ekko-menu-btn")
     qopen_full.connect("clicked", lambda *_: (quick_win.hide(), toggle_full_window(force_show=True)))
     qhead.pack_start(qlbl, True, True, 0)
@@ -1003,16 +1504,25 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
     qbox.pack_start(qhead, False, False, 0)
 
     qentry = Gtk.Entry()
-    qentry.set_placeholder_text("Type a quick thought or morning task...")
+    qentry.set_placeholder_text("Type a quick thought or click 🎙️ to dictate...")
     qbox.pack_start(qentry, False, False, 0)
 
     qfoot = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
     qsec = Gtk.ComboBoxText()
-    qboard = Gtk.CheckButton(label="Board")
-    qmic = Gtk.Button(label="🎙️")
+    qboard = Gtk.CheckButton()
+    qboard_lbl = Gtk.Label()
+    qboard_lbl.set_markup('<span foreground="#cbd5e1">Board</span>')
+    qboard.add(qboard_lbl)
+    qmic = Gtk.Button()
+    qmic_lbl = Gtk.Label()
+    qmic_lbl.set_markup('<span foreground="#38f2d8" weight="bold">🎙️</span>')
+    qmic.add(qmic_lbl)
     qmic.set_tooltip_text("Click to record voice dictation (click again to transcribe)")
     qmic.get_style_context().add_class("ekko-menu-btn")
-    qsave = Gtk.Button(label="Save")
+    qsave = Gtk.Button()
+    qsave_lbl = Gtk.Label()
+    qsave_lbl.set_markup('<span foreground="#0b1020" weight="bold">Save</span>')
+    qsave.add(qsave_lbl)
     qsave.get_style_context().add_class("ekko-save")
     qfoot.pack_start(qsec, True, True, 0)
     qfoot.pack_start(qboard, False, False, 0)
@@ -1027,29 +1537,29 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
         if not qvoice_on["active"]:
             res = start_voice_recording()
             if not res.get("ok"):
-                qentry.set_placeholder_text(res.get("error", "Mic unavailable"))
+                qlbl.set_markup(f'<span foreground="#ef4444" weight="bold">⚠️ {GLib.markup_escape_text(res.get("error", "Mic unavailable")[:48])}</span>')
                 return
             qvoice_on["active"] = True
-            qmic.set_label("⏹️ Rec...")
-            qlbl.set_text("🎙️ Listening... click ⏹️ when done speaking")
+            qmic_lbl.set_markup('<span foreground="#ef4444" weight="bold">⏹️ Stop</span>')
+            qlbl.set_markup('<span foreground="#38f2d8" weight="bold">🎙️ Listening... click ⏹️ when done</span>')
         else:
             qvoice_on["active"] = False
-            qmic.set_label("⏳")
-            qlbl.set_text("⏳ Transcribing locally on CPU...")
+            qmic_lbl.set_markup('<span foreground="#f5c26b" weight="bold">⏳</span>')
+            qlbl.set_markup('<span foreground="#f5c26b" weight="bold">⏳ Transcribing locally on CPU...</span>')
 
             def _worker() -> None:
                 res = stop_voice_and_transcribe()
 
                 def _apply() -> bool:
-                    qmic.set_label("🎙️")
-                    qlbl.set_text("⚡ Quick Note (Enter to Save · Esc to Close)")
+                    qmic_lbl.set_markup('<span foreground="#38f2d8" weight="bold">🎙️</span>')
+                    qlbl.set_markup('<span foreground="#f5c26b" weight="bold">⚡ Quick Note (Enter to Save · Esc to Close)</span>')
                     if res.get("ok") and res.get("text"):
                         cur = qentry.get_text().strip()
                         qentry.set_text((cur + " " + res["text"]).strip())
                         qentry.grab_focus()
                         qentry.set_position(-1)
                     elif not res.get("ok"):
-                        qlbl.set_text(f"⚠️ {res.get('error', 'Dictation failed')[:50]}")
+                        qlbl.set_markup(f'<span foreground="#ef4444" weight="bold">⚠️ {GLib.markup_escape_text(res.get("error", "Dictation failed")[:48])}</span>')
                     return False
 
                 GLib.idle_add(_apply)
@@ -1087,7 +1597,6 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
         for s in st["sections"]:
             qsec.append_text(s["name"])
         qsec.set_active(0)
-        qboard.set_visible(bool(cfg.get("board_sync_enabled")))
         qboard.set_active(False)
         qentry.set_text("")
         quick_win.show_all()
@@ -1097,37 +1606,47 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
         quick_win.present()
         qentry.grab_focus()
 
-    # 3. Wayland-Proof Right-Click Context Menu Window (Same Clean Actions!)
-    menu_win = Gtk.Window(title="EkkoRoot Tray Menu")
+    # 3. Breeze-Proof, Wayland-Safe Right-Click Context Menu Window (Fixed blank-box bug!)
+    menu_win = Gtk.Window(title="EkkoRoot Menu")
     menu_win.get_style_context().add_class("ekko-popup")
+    menu_win.set_icon_from_file(icon_path)
     menu_win.set_decorated(False)
     menu_win.set_resizable(False)
+    menu_win.set_default_size(255, 290)
     menu_win.set_skip_taskbar_hint(True)
     menu_win.set_keep_above(True)
 
-    mbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
-    mbox.set_border_width(6)
+    mbox = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+    mbox.set_border_width(10)
+
+    mhead = Gtk.Label()
+    mhead.set_markup('<span foreground="#f5c26b" weight="bold">EkkoRoot Morning Notes</span>')
+    mhead.set_xalign(0.0)
+    mbox.pack_start(mhead, False, False, 2)
 
     def hide_menu_popup() -> None:
         if menu_win.get_visible():
             menu_win.hide()
 
-    def add_menu_item(label: str, cb: Any) -> None:
-        b = Gtk.Button(label=label)
+    def add_menu_item(label: str, cb: Any, color: str = "#eef4ff") -> None:
+        b = Gtk.Button()
+        lbl = Gtk.Label()
+        lbl.set_markup(f'<span foreground="{color}" weight="semibold">{GLib.markup_escape_text(label)}</span>')
+        lbl.set_xalign(0.0)
+        b.add(lbl)
         b.get_style_context().add_class("ekko-menu-btn")
-        b.get_child().set_xalign(0.0)
         b.connect("clicked", lambda *_: (hide_menu_popup(), cb()))
         mbox.pack_start(b, False, False, 0)
 
-    add_menu_item("⚡ Quick-Entry Note", toggle_quick_entry)
+    add_menu_item("⚡ Quick-Entry Note", toggle_quick_entry, "#f5c26b")
+    add_menu_item("🎙️ Quick Voice Note", lambda: run_tray_action("voice_note"), "#38f2d8")
     add_menu_item("☀️ Show / Hide Morning Notes", lambda: toggle_full_window())
-    add_menu_item("✨ Ask AI Morning Brief", trigger_ai_brief)
+    add_menu_item("✨ Ask AI Morning Brief", trigger_ai_brief, "#c084fc")
     add_menu_item("📝 Open Raw Morning-Notes.md", open_raw_md)
     add_menu_item("🌐 Open in Browser", lambda: subprocess.Popen(["xdg-open", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
-    mbox.pack_start(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL), False, False, 4)
-    add_menu_item("✕ Quit Tray Notes", Gtk.main_quit)
+    add_menu_item("✕ Quit Tray Notes", Gtk.main_quit, "#f87171")
     menu_win.add(mbox)
-    menu_win.connect("focus-out-event", lambda *_: (menu_win.hide(), False)[1])
+    menu_win.connect("delete-event", lambda *_: (menu_win.hide(), True)[1])
     menu_win.connect("key-press-event", lambda _w, ev: (menu_win.hide(), True)[1] if ev.keyval == Gdk.KEY_Escape else False)
 
     def show_context_menu(x: int = 0, y: int = 0) -> None:
@@ -1135,10 +1654,10 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
             menu_win.hide()
             return
         menu_win.show_all()
+        menu_win.queue_draw()
         position_near_bottom_right(menu_win)
         menu_win.present()
 
-    # Action dispatcher (reads user-modifiable Settings dynamically!)
     def run_tray_action(action_name: str) -> None:
         act = (action_name or "quick_entry").lower()
         if act == "quick_entry":
@@ -1157,14 +1676,12 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
         else:
             toggle_quick_entry()
 
-    # Single vs. Double Left-Click Detector!
     click_timer_id = {"id": None}
 
     def on_tray_left_click() -> None:
         cfg = load_config()
         delay_ms = int(cfg.get("tray_double_click_ms") or 280)
         if click_timer_id["id"] is not None:
-            # Second click within window -> DOUBLE CLICK!
             GLib.source_remove(click_timer_id["id"])
             click_timer_id["id"] = None
             run_tray_action(cfg.get("tray_double_click") or "toggle_full")
@@ -1177,7 +1694,6 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
 
         click_timer_id["id"] = GLib.timeout_add(delay_ms, fire_single)
 
-    # 4. Register Native KDE StatusNotifierItem on Session D-Bus (with AyatanaAppIndicator3 fallback!)
     sni_state = {"bus": None, "reg_id": 0, "fallback_ind": None}
     icon_pixmap = png_to_sni_argb32(icon_path)
 
@@ -1247,7 +1763,7 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
             )
             sni_state["bus"] = bus
             sni_state["reg_id"] = reg_id
-            print("[EkkoRoot Tray Notes] Native KDE StatusNotifierItem active (1-click, 2-click & right-click ready!)")
+            print("[EkkoRoot Tray Notes v1.1] Native KDE StatusNotifierItem active (1-click, 2-click & right-click ready!)")
             return True
         except Exception as e:
             print(f"[EkkoRoot Tray Notes] Native SNI unavailable ({e}), falling back to AyatanaAppIndicator3")
@@ -1274,7 +1790,6 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
 
     tray_status_callback = lambda: GLib.idle_add(refresh_sni_tooltip)
 
-    # Watch Morning-Notes.md for external edits (by Gemmie, Claude, Kate, scripts)
     def poll_file_changes() -> bool:
         global last_seen_mtime
         try:
@@ -1298,7 +1813,7 @@ def run_gtk_tray(host: str, port: int, start_open: bool = False) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="EkkoRoot Tray Notes — Collapsible Taskbar Notes & AI Listener")
+    parser = argparse.ArgumentParser(description="EkkoRoot Tray Notes v1.1 — Collapsible Taskbar Notes, Timers, Android PWA & AI Listener")
     parser.add_argument("--headless", action="store_true", help="Run HTTP AI/Notes API without GTK tray window")
     parser.add_argument("--foreground", action="store_true", help="Stay attached to terminal instead of detaching")
     parser.add_argument("--open", action="store_true", help="Open the notes drawer immediately on launch")
@@ -1306,12 +1821,16 @@ def main() -> None:
     args = parser.parse_args()
 
     cfg = load_config()
-    get_notes_path()  # ensure starter Markdown file exists
+    get_notes_path()
+    get_accomplished_path()
+    load_reminders()
+
     host = cfg.get("listen_host") or "127.0.0.1"
     port = args.port or int(cfg.get("listen_port") or 8765)
 
     srv = start_http_server(host, port)
-    print(f"[EkkoRoot Tray Notes] Listening on http://{host}:{port} -> {get_notes_path()}")
+    threading.Thread(target=reminder_scheduler_loop, daemon=True).start()
+    print(f"[EkkoRoot Tray Notes v1.1] Listening on http://{host}:{port} -> {get_notes_path()}")
 
     if args.headless:
         try:

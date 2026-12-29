@@ -2,9 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#121a30" />
   <title>EkkoRoot Morning Notes</title>
+  <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/assets/ekkoroot-icon.svg" />
+  <link rel="apple-touch-icon" href="/assets/ekkoroot-icon-512.png" />
   <style>
     :root {
       --bg: #0b1020;
@@ -58,6 +61,17 @@
     .btn.green { background: rgba(34, 197, 94, 0.16); border-color: var(--green); color: var(--green); }
     .btn.red { background: rgba(239, 68, 68, 0.14); border-color: var(--red); color: var(--red); }
 
+    .tabs {
+      flex-shrink: 0;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+      padding: 6px 8px; background: var(--bg); border-bottom: 1px solid var(--border);
+    }
+    .tab-btn {
+      background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+      border-radius: 8px; padding: 5px 4px; font-size: 11.5px; font-weight: 800; cursor: pointer;
+    }
+    .tab-btn.active { border-color: var(--cyan); color: var(--cyan); background: rgba(56, 242, 216, 0.1); }
+
     .add-bar {
       flex-shrink: 0;
       display: flex; flex-direction: column; gap: 6px;
@@ -69,7 +83,7 @@
     }
     input:focus, select:focus, textarea:focus { outline: none; border-color: var(--cyan); }
 
-    #viewNotes { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+    .pane { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; }
     .scroll {
       flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
       padding: 10px; display: block;
@@ -96,6 +110,8 @@
       font-size: 10.5px; padding: 1px 7px; border-radius: 999px;
       background: rgba(56, 242, 216, 0.15); color: var(--cyan); font-weight: 700;
     }
+    .pill.gold { background: rgba(245, 194, 107, 0.18); color: var(--gold); }
+    .pill.green { background: rgba(34, 197, 94, 0.18); color: var(--green); }
     .sec-body { padding: 6px 8px; display: flex; flex-direction: column; gap: 5px; }
 
     .item {
@@ -111,11 +127,16 @@
       font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 5px; margin-right: 4px;
       background: rgba(192, 132, 252, 0.2); color: var(--violet);
     }
-    .del-btn {
+    .icon-btn {
       background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: 12px; padding: 0 3px;
     }
-    .del-btn:hover { color: var(--red); }
+    .icon-btn:hover { color: var(--cyan); }
+    .icon-btn.del:hover { color: var(--red); }
 
+    .card {
+      padding: 9px 10px; border-radius: 10px; background: var(--panel);
+      border: 1px solid var(--border);
+    }
     .board-card {
       padding: 7px 8px; border-radius: 8px; background: var(--surface);
       border: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px;
@@ -124,14 +145,28 @@
       padding: 8px 10px; border-radius: 9px; background: rgba(192, 132, 252, 0.1);
       border: 1px solid rgba(192, 132, 252, 0.45); font-size: 12px; white-space: pre-wrap; line-height: 1.45;
     }
+    .stat-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stat-box {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px; text-align: center;
+    }
+    .stat-num { font-size: 24px; font-weight: 800; color: var(--gold); }
+    .stat-lbl { font-size: 11px; color: var(--muted); }
     .hidden { display: none !important; }
     .field { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); margin-bottom: 8px; }
-    code { font-family: ui-monospace, monospace; font-size: 11px; color: var(--cyan); }
+    code { font-family: ui-monospace, monospace; font-size: 11px; color: var(--cyan); word-break: break-all; }
     .footer {
       flex-shrink: 0;
       padding: 6px 10px; background: var(--panel); border-top: 1px solid var(--border);
       display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; color: var(--muted);
     }
+    .toast {
+      position: fixed; bottom: 38px; left: 50%; transform: translateX(-50%);
+      background: #0d162c; border: 1px solid var(--cyan); color: #eef4ff;
+      padding: 5px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      z-index: 90; display: none;
+    }
+    .toast.show { display: block; }
   </style>
 </head>
 <body>
@@ -142,15 +177,22 @@
       <div>Morning<span>Notes</span></div>
     </div>
     <div class="row">
+      <span id="syncPill" class="pill green" title="Sync status">● Synced</span>
       <button class="btn violet" id="btnAiBrief" title="Ask configured AI for a Morning Brief">✨ Brief</button>
-      <button class="btn" id="btnRefresh" title="Sync file & Board">↻</button>
+      <button class="btn" id="btnRefresh" title="Sync now">↻</button>
       <button class="btn" id="btnTheme" title="Toggle Light/Dark">☀️</button>
-      <button class="btn" id="btnSettings" title="AI Endpoint & Sync Settings">⚙️</button>
     </div>
   </header>
 
-  <!-- Main Notes View -->
-  <div id="viewNotes">
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="notes">☀️ Notes</button>
+    <button class="tab-btn" data-tab="done">🏆 Done (<span id="winBadge">0</span>)</button>
+    <button class="tab-btn" data-tab="timers">⏰ Timers</button>
+    <button class="tab-btn" data-tab="settings">⚙️ Setup</button>
+  </nav>
+
+  <!-- ==================== TAB 1: NOTES & BOARD ==================== -->
+  <div id="pane-notes" class="pane">
     <form class="add-bar" id="addForm">
       <div class="row">
         <input id="inpText" type="text" placeholder="Add a morning note or dictate with 🎙️..." style="flex:1;" autocomplete="off" />
@@ -169,7 +211,6 @@
       <div id="aiReplyBox" class="ai-box hidden"></div>
       <div id="sectionsWrap"></div>
 
-      <!-- Collapsible Synced Sanctuary Board Section -->
       <details class="sec" id="boardSection">
         <summary>
           <span>📋 Sanctuary Board Sync</span>
@@ -180,97 +221,176 @@
     </div>
   </div>
 
-  <!-- Settings & Universal AI Endpoint Panel -->
-  <div id="viewSettings" class="scroll hidden">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
-      <strong style="color:var(--gold); font-size:14px;">⚙️ Sync &amp; Universal AI Endpoints</strong>
-      <button class="btn cyan" id="btnBackNotes">← Back</button>
+  <!-- ==================== TAB 2: ACCOMPLISHED LOG ==================== -->
+  <div id="pane-done" class="pane hidden">
+    <div class="scroll">
+      <div class="stat-row">
+        <div class="stat-box">
+          <div class="stat-num" id="statToday">0</div>
+          <div class="stat-lbl">🏆 Knocked Out Today</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-num" style="color:var(--cyan);" id="statTotal">0</div>
+          <div class="stat-lbl">✨ Total Accomplished</div>
+        </div>
+      </div>
+      <div style="font-size:11.5px; color:var(--muted); text-align:center;">
+        Every task you check off is saved automatically in <code>Morning-Notes-Accomplished.md</code> so you can always see how far you've come!
+      </div>
+      <div id="accList"></div>
     </div>
+  </div>
 
-    <form id="cfgForm" style="margin-top:6px;">
-      <label class="field">Markdown Notes File Path
-        <input id="cNotesFile" type="text" />
-      </label>
-      <label class="field">
-        <span><input id="cBoardOn" type="checkbox" style="width:auto; vertical-align:middle;" /> Enable Remote Board Sync (e.g. Bifrost Sanctuary Board)</span>
-      </label>
-      <label class="field">Board Base URL
-        <input id="cBoardUrl" type="text" placeholder="http://192.168.1.100:8686" />
-      </label>
-      <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
-      <label class="field">AI Provider (for ✨ Brief button — Gemmie CLI, self-hosted, or cloud)
-        <select id="cAiProvider" onchange="toggleProviderFields()">
-          <option value="cli">Local AI CLI (Gemmie / agy -p, claude -p, gemini -p)</option>
-          <option value="ollama">Ollama (/api/chat — local, RedMagic, LAN)</option>
-          <option value="openai">OpenAI-Compatible (/v1/chat/completions — Open WebUI, Strata, LM Studio, Cloud)</option>
-        </select>
-      </label>
-      <div id="cliFields">
-        <label class="field">AI CLI Command (Prompt is appended automatically)
-          <input id="cAiCli" type="text" placeholder="~/.local/bin/agy -p --output-format text --disable-slash-commands --print-timeout 60s" />
-        </label>
+  <!-- ==================== TAB 3: RECURRING & TIMED REMINDERS ==================== -->
+  <div id="pane-timers" class="pane hidden">
+    <div class="scroll">
+      <div class="card">
+        <strong style="color:var(--gold); font-size:13px;">➕ Add Reminder Popup</strong>
+        <form id="remForm" style="margin-top:8px;">
+          <label class="field">Title *
+            <input id="rTitle" type="text" required placeholder="e.g. Drink Water / Take Meds / Stretch" />
+          </label>
+          <label class="field">Popup Message
+            <input id="rMsg" type="text" placeholder="Friendly reminder message..." />
+          </label>
+          <div class="row" style="gap:8px; margin-bottom:8px;">
+            <label class="field" style="flex:1; margin:0;">Schedule Type
+              <select id="rMode" onchange="toggleRemMode()">
+                <option value="interval">🔁 Every X Minutes</option>
+                <option value="daily">🕐 Daily at Clock Time</option>
+              </select>
+            </label>
+            <label class="field" id="rEveryWrap" style="width:110px; margin:0;">Minutes
+              <input id="rEvery" type="number" min="1" max="1440" value="45" />
+            </label>
+            <label class="field hidden" id="rTimeWrap" style="width:110px; margin:0;">Time (24h)
+              <input id="rTime" type="time" value="09:00" />
+            </label>
+          </div>
+          <label class="row" style="font-size:11.5px; color:var(--muted); margin-bottom:8px; cursor:pointer;">
+            <input id="rPhone" type="checkbox" style="width:auto;" /> 📲 Also send push notification to my Phone
+          </label>
+          <button class="btn gold" type="submit" style="width:100%; padding:6px;">+ Save Reminder</button>
+        </form>
       </div>
-      <div id="httpAiFields">
-        <label class="field">AI Endpoint Base URL
-          <input id="cAiUrl" type="text" placeholder="http://127.0.0.1:11434" />
-        </label>
-        <label class="field">AI Model Name
-          <input id="cAiModel" type="text" placeholder="qwen3.5:9b" />
-        </label>
-        <label class="field">AI API Key (Optional — only if remote/Open WebUI requires one)
-          <input id="cAiKey" type="password" placeholder="Optional Bearer key" />
-        </label>
-      </div>
-      <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
-      <strong style="display:block; color:var(--cyan); font-size:12px; margin-bottom:6px;">🖱️ System Tray Click Behavior</strong>
-      <label class="field">Single Left-Click Action
-        <select id="cLeftClick">
-          <option value="quick_entry">⚡ Quick-Entry Note Popup (Default)</option>
-          <option value="voice_note">🎙️ Instant Voice Dictation Note</option>
-          <option value="toggle_full">☀️ Show / Hide Full Morning Notes Window</option>
-          <option value="open_markdown">📝 Open Raw Morning-Notes.md</option>
-          <option value="ai_brief">✨ Open &amp; Ask AI Morning Brief</option>
-        </select>
-      </label>
-      <label class="field">Double Left-Click Action
-        <select id="cDoubleClick">
-          <option value="toggle_full">☀️ Show / Hide Full Morning Notes Window (Default)</option>
-          <option value="quick_entry">⚡ Quick-Entry Note Popup</option>
-          <option value="voice_note">🎙️ Instant Voice Dictation Note</option>
-          <option value="open_markdown">📝 Open Raw Morning-Notes.md</option>
-          <option value="ai_brief">✨ Open &amp; Ask AI Morning Brief</option>
-        </select>
-      </label>
-      <label class="field">Double-Click Window (ms)
-        <input id="cDoubleMs" type="number" min="150" max="800" step="1" value="280" />
-      </label>
-      <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
-      <strong style="display:block; color:var(--cyan); font-size:12px; margin-bottom:6px;">🎙️ Voice Dictation (100% Local CPU or Remote Whisper)</strong>
-      <label class="field">Speech-to-Text Engine
-        <select id="cSttProvider">
-          <option value="faster_whisper">Local faster-whisper (CPU int8 — 0 VRAM, private)</option>
-          <option value="openai_whisper">OpenAI-Compatible Whisper Endpoint (/v1/audio/transcriptions)</option>
-        </select>
-      </label>
-      <label class="field">Whisper Model (e.g. tiny.en, base.en, small.en)
-        <input id="cSttModel" type="text" placeholder="base.en" />
-      </label>
-      <label class="field">Custom Whisper Endpoint URL (only if using Remote Whisper)
-        <input id="cSttUrl" type="text" placeholder="Optional — e.g. http://127.0.0.1:8000" />
-      </label>
-      <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
-      <label class="field">Incoming Webhook Token (Optional — protect POST /api/notes on LAN)
-        <input id="cApiToken" type="text" placeholder="Leave blank for open localhost access" />
-      </label>
-      <button class="btn gold" type="submit" style="width:100%; padding:7px;">💾 Save Settings</button>
-    </form>
 
-    <div style="margin-top:8px; padding:9px; border:1px solid var(--border); border-radius:9px; background:var(--panel);">
-      <strong style="color:var(--cyan); font-size:12px;">🔌 Any AI / Agent Can Push Notes Here:</strong>
-      <div style="font-size:11px; color:var(--muted); margin-top:4px; line-height:1.45;">
-        POST to <code>http://127.0.0.1:8765/api/notes</code>:<br/>
-        <code>{"author":"Luma","section":"From Gemmie &amp; AI","text":"Check BoothHop feedback!"}</code>
+      <div id="remList"></div>
+    </div>
+  </div>
+
+  <!-- ==================== TAB 4: SETTINGS, ANDROID PWA & UNIVERSAL AI ==================== -->
+  <div id="pane-settings" class="pane hidden">
+    <div class="scroll">
+      <div class="card" style="border-color: rgba(56,242,216,0.4);">
+        <strong style="color:var(--cyan); font-size:12.5px;">📱 Android Companion App (Auto-Sync on Home WiFi / Tailscale)</strong>
+        <div style="font-size:11.5px; color:var(--muted); margin-top:4px; line-height:1.45;">
+          Enable <strong>Allow Home WiFi / Phone Sync</strong> below, then open one of these URLs in Chrome/Firefox on Android and tap <strong>"Add to Home Screen"</strong>! Changes you make offline auto-sync when you return to WiFi.
+        </div>
+        <div id="netUrlsBox" style="margin-top:6px; font-size:11.5px;"></div>
       </div>
+
+      <form id="cfgForm">
+        <label class="field">Markdown Notes File Path
+          <input id="cNotesFile" type="text" />
+        </label>
+        <label class="field">
+          <span><input id="cAllowLan" type="checkbox" style="width:auto; vertical-align:middle;" /> Allow Home WiFi / Tailscale Phone Sync (<code>0.0.0.0</code> — takes effect on relaunch)</span>
+        </label>
+        <label class="field">
+          <span><input id="cBoardOn" type="checkbox" style="width:auto; vertical-align:middle;" /> Enable Remote Board Sync (e.g. Bifrost Sanctuary Board)</span>
+        </label>
+        <label class="field">Board Base URL
+          <input id="cBoardUrl" type="text" placeholder="http://192.168.1.100:8686" />
+        </label>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
+        <strong style="display:block; color:var(--gold); font-size:12px; margin-bottom:6px;">📲 Phone Push Notifications (PC → Android via ntfy or Webhook)</strong>
+        <label class="field">
+          <span><input id="cPhoneOn" type="checkbox" style="width:auto; vertical-align:middle;" /> Enable Push Notifications to Phone</span>
+        </label>
+        <label class="field">Push Provider
+          <select id="cPhoneProvider">
+            <option value="ntfy">ntfy (Free Android app — self-hosted or https://ntfy.sh/your-secret-topic)</option>
+            <option value="webhook">Generic JSON Webhook POST</option>
+          </select>
+        </label>
+        <label class="field">Push Topic / Webhook URL
+          <input id="cPhoneUrl" type="text" placeholder="https://ntfy.sh/ekkoroot-your-secret-topic" />
+        </label>
+        <label class="field">Optional Push Bearer Token
+          <input id="cPhoneToken" type="password" placeholder="Optional" />
+        </label>
+        <button class="btn cyan" type="button" id="btnTestPush" style="margin-bottom:8px;">📲 Send Test Push to Phone</button>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
+        <strong style="display:block; color:var(--cyan); font-size:12px; margin-bottom:6px;">🌙 Quiet Hours (Pause Reminder Popups While Sleeping)</strong>
+        <label class="field">
+          <span><input id="cQuietOn" type="checkbox" style="width:auto; vertical-align:middle;" /> Respect Quiet Hours</span>
+        </label>
+        <div class="row" style="gap:8px; margin-bottom:8px;">
+          <label class="field" style="flex:1; margin:0;">Start <input id="cQuietStart" type="time" value="23:00" /></label>
+          <label class="field" style="flex:1; margin:0;">End <input id="cQuietEnd" type="time" value="08:00" /></label>
+        </div>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
+        <strong style="display:block; color:var(--violet); font-size:12px; margin-bottom:6px;">✨ AI Provider (for Brief button)</strong>
+        <label class="field">Provider
+          <select id="cAiProvider" onchange="toggleProviderFields()">
+            <option value="cli">Local AI CLI (Gemmie / agy -p, claude -p, gemini -p)</option>
+            <option value="ollama">Ollama (/api/chat — local, RedMagic, LAN)</option>
+            <option value="openai">OpenAI-Compatible (/v1/chat/completions — Open WebUI, Strata, Cloud)</option>
+          </select>
+        </label>
+        <div id="cliFields">
+          <label class="field">AI CLI Command
+            <input id="cAiCli" type="text" />
+          </label>
+        </div>
+        <div id="httpAiFields">
+          <label class="field">AI Endpoint Base URL <input id="cAiUrl" type="text" /></label>
+          <label class="field">AI Model Name <input id="cAiModel" type="text" /></label>
+          <label class="field">AI API Key (Optional) <input id="cAiKey" type="password" /></label>
+        </div>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
+        <strong style="display:block; color:var(--cyan); font-size:12px; margin-bottom:6px;">🖱️ System Tray Click Behavior</strong>
+        <label class="field">Single Left-Click Action
+          <select id="cLeftClick">
+            <option value="quick_entry">⚡ Quick-Entry Note Popup (Default)</option>
+            <option value="voice_note">🎙️ Instant Voice Dictation Note</option>
+            <option value="toggle_full">☀️ Show / Hide Full Morning Notes Window</option>
+            <option value="open_markdown">📝 Open Raw Morning-Notes.md</option>
+            <option value="ai_brief">✨ Open &amp; Ask AI Morning Brief</option>
+          </select>
+        </label>
+        <label class="field">Double Left-Click Action
+          <select id="cDoubleClick">
+            <option value="toggle_full">☀️ Show / Hide Full Morning Notes Window (Default)</option>
+            <option value="quick_entry">⚡ Quick-Entry Note Popup</option>
+            <option value="voice_note">🎙️ Instant Voice Dictation Note</option>
+            <option value="open_markdown">📝 Open Raw Morning-Notes.md</option>
+            <option value="ai_brief">✨ Open &amp; Ask AI Morning Brief</option>
+          </select>
+        </label>
+        <label class="field">Double-Click Window (ms)
+          <input id="cDoubleMs" type="number" min="150" max="800" step="1" value="280" />
+        </label>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:10px 0;" />
+        <strong style="display:block; color:var(--cyan); font-size:12px; margin-bottom:6px;">🎙️ Voice Dictation (Local CPU or Remote Whisper)</strong>
+        <label class="field">Speech-to-Text Engine
+          <select id="cSttProvider">
+            <option value="faster_whisper">Local faster-whisper (CPU int8 — 0 VRAM, private)</option>
+            <option value="openai_whisper">OpenAI-Compatible Whisper (/v1/audio/transcriptions)</option>
+          </select>
+        </label>
+        <label class="field">Whisper Model <input id="cSttModel" type="text" placeholder="base.en" /></label>
+        <label class="field">Custom Whisper URL <input id="cSttUrl" type="text" placeholder="Optional" /></label>
+        <label class="field">Incoming API Token (Optional — protect LAN access)
+          <input id="cApiToken" type="text" placeholder="Leave blank for open local access" />
+        </label>
+        <button class="btn gold" type="submit" style="width:100%; padding:8px;">💾 Save Settings</button>
+      </form>
     </div>
   </div>
 
@@ -278,19 +398,49 @@
     <span id="statusTxt">EkkoRoot Works</span>
     <div class="row">
       <button class="btn" id="btnOpenFile" style="padding:2px 6px; font-size:10.5px;">📝 .md</button>
-      <button class="btn" id="btnClearDone" style="padding:2px 6px; font-size:10.5px;">🧹 Clear Done</button>
+      <button class="btn" id="btnClearDone" style="padding:2px 6px; font-size:10.5px;">🏆 Archive Done</button>
     </div>
   </footer>
 </div>
+<div class="toast" id="toast"></div>
 
 <script>
 const HDR = { 'Content-Type': 'application/json', 'X-Ekko-UI': '1' };
 const COLLAPSED_KEY = 'ekkoroot_collapsed_secs';
+const CACHE_KEY = 'ekkoroot_notes_cache_v1';
+const QUEUE_KEY = 'ekkoroot_offline_ops_v1';
 let CFG = {};
+let LAST_NOTES = null;
+let LAST_BRIEF = null;
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
 
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 2600);
+}
 function getCollapsed() { try { return JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '{}'); } catch { return {}; } }
-function setCollapsed(name, isOpen) { const c = getCollapsed(); c[name] = !isOpen; localStorage.setItem(COLLAPSED_KEY, JSON.stringify(c)); }
+window.setCollapsed = (name, isOpen) => { const c = getCollapsed(); c[name] = !isOpen; localStorage.setItem(COLLAPSED_KEY, JSON.stringify(c)); };
+function getQueue() { try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch { return []; } }
+function saveQueue(q) { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); updateSyncPill(); }
+
+function updateSyncPill(offline = false) {
+  const pill = document.getElementById('syncPill');
+  const q = getQueue().length;
+  if (offline) {
+    pill.className = 'pill gold';
+    pill.textContent = q ? `📴 Offline (${q})` : '📴 Offline';
+  } else {
+    pill.className = 'pill green';
+    pill.textContent = q ? `↻ Syncing (${q})` : '● Synced';
+  }
+}
 
 function applyTheme(t) {
   document.body.classList.toggle('light', t === 'light');
@@ -300,16 +450,42 @@ function applyTheme(t) {
 applyTheme(localStorage.getItem('ekkoroot_notes_theme') || 'dark');
 document.getElementById('btnTheme').onclick = () => applyTheme(document.body.classList.contains('light') ? 'dark' : 'light');
 
-async function loadNotes() {
-  const data = await fetch('/api/notes', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  ['notes', 'done', 'timers', 'settings'].forEach(t => {
+    document.getElementById('pane-' + t).classList.toggle('hidden', t !== tab);
+  });
+  if (tab === 'done') loadAccomplished();
+  if (tab === 'timers') loadReminders();
+  if (tab === 'settings') loadConfigUI();
+}
+document.querySelectorAll('.tab-btn').forEach(b => { b.onclick = () => switchTab(b.dataset.tab); });
+
+async function flushOfflineQueue() {
+  const ops = getQueue();
+  if (!ops.length) return false;
+  try {
+    const res = await fetch('/api/sync', { method: 'POST', headers: HDR, body: JSON.stringify({ ops }) }).then(r => r.json());
+    if (res.ok) {
+      saveQueue([]);
+      toast(`Synced ${res.applied} offline change(s)!`);
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
+function renderNotesData(data) {
+  LAST_NOTES = data;
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(data)); } catch {}
   const collapsed = getCollapsed();
   const sel = document.getElementById('selSection');
   const prevVal = sel.value;
   sel.innerHTML = data.sections.map(s => `<option value="${esc(s.name)}">${esc(s.name)}</option>`).join('');
   if (prevVal && data.sections.some(s => s.name === prevVal)) sel.value = prevVal;
 
-  const wrap = document.getElementById('sectionsWrap');
-  wrap.innerHTML = data.sections.map(sec => {
+  document.getElementById('winBadge').textContent = data.today_wins ?? 0;
+  document.getElementById('sectionsWrap').innerHTML = data.sections.map(sec => {
     const openCnt = sec.items.filter(x => !x.done).length;
     const isOpen = !collapsed[sec.name];
     const icon = sec.name.toLowerCase().includes('morning') ? '☀️'
@@ -326,73 +502,243 @@ async function loadNotes() {
             <div class="item ${it.done ? 'done' : ''}">
               <input type="checkbox" ${it.done ? 'checked' : ''} onchange="toggleNote('${it.id}', this.checked)" />
               <div class="item-text">${it.author ? `<span class="author-tag">${esc(it.author)}</span>` : ''}${esc(it.text)}</div>
-              <button class="del-btn" title="Delete" onclick="delNote('${it.id}')">✕</button>
+              <button class="icon-btn" title="Push to Phone" onclick="pushNoteToPhone('${esc(it.text)}')">📲</button>
+              <button class="icon-btn del" title="Delete" onclick="delNote('${it.id}')">✕</button>
             </div>
           `).join('') : '<div style="color:var(--muted); font-size:11.5px; padding:4px;">All clear here!</div>'}
         </div>
       </details>
     `;
   }).join('');
-  document.getElementById('statusTxt').textContent = `${data.open_count} open · EkkoRoot Works`;
+  document.getElementById('statusTxt').textContent = `${data.open_count} open · ${data.today_wins ?? 0} wins today`;
 }
 
-async function loadBoard() {
-  const b = await fetch('/api/board', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
-  const sec = document.getElementById('boardSection');
-  document.getElementById('chkBoardWrap').classList.toggle('hidden', !b.enabled);
-  if (!b.enabled) { sec.classList.add('hidden'); return; }
-  sec.classList.remove('hidden');
-  document.getElementById('boardPill').textContent = b.online ? `${b.messages.length} synced` : 'Offline';
-  const list = document.getElementById('boardList');
-  if (!b.online) { list.innerHTML = `<div style="color:var(--muted); font-size:11.5px;">Board unreachable (${esc(b.board_url)}). Local Markdown stays synced!</div>`; return; }
-  list.innerHTML = (b.messages || []).slice(0, 10).map(m => `
-    <div class="board-card">
-      <div class="row" style="justify-content:space-between; font-size:10.5px; color:var(--muted);">
-        <span><strong style="color:var(--cyan);">@${esc(m.author)}</strong> · ${esc(m.kind)}</span>
-        <div class="row">
-          ${m.kind === 'proposal' ? `<button class="btn green" style="padding:1px 5px; font-size:10px;" onclick="boardStatus(${m.id},'approved')">✓</button><button class="btn red" style="padding:1px 5px; font-size:10px;" onclick="boardStatus(${m.id},'denied')">✕</button>` : `<button class="btn" style="padding:1px 5px; font-size:10px;" onclick="boardStatus(${m.id},'done')">Done</button>`}
+async function loadNotes() {
+  try {
+    await flushOfflineQueue();
+    const data = await fetch('/api/notes', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
+    updateSyncPill(false);
+    renderNotesData(data);
+  } catch {
+    updateSyncPill(true);
+    try {
+      const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      if (cached) renderNotesData(cached);
+    } catch {}
+  }
+}
+
+async function loadAccomplished() {
+  try {
+    const data = await fetch('/api/accomplished', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
+    document.getElementById('statToday').textContent = data.today_count;
+    document.getElementById('statTotal').textContent = data.total_count;
+    document.getElementById('winBadge').textContent = data.today_count;
+    const wrap = document.getElementById('accList');
+    if (!data.days.length) {
+      wrap.innerHTML = '<div class="card" style="text-align:center; color:var(--muted);">Check off any task in Notes and your wins will celebrate right here! 🎉</div>';
+      return;
+    }
+    wrap.innerHTML = data.days.map(d => `
+      <details class="sec" open style="margin-bottom:8px;">
+        <summary>
+          <span>📅 ${esc(d.date)}</span>
+          <span class="pill gold">${d.items.length} win${d.items.length === 1 ? '' : 's'}</span>
+        </summary>
+        <div class="sec-body">
+          ${d.items.map(it => `
+            <div class="item">
+              <span style="color:var(--green); font-weight:800;">✓</span>
+              <div class="item-text">
+                ${it.time ? `<span style="font-size:10px; color:var(--muted); margin-right:4px;">${esc(it.time)}</span>` : ''}
+                ${it.author ? `<span class="author-tag">${esc(it.author)}</span>` : ''}
+                ${esc(it.text)}
+              </div>
+              <button class="icon-btn" title="Restore back to Morning Notes" onclick="restoreWin('${it.id}')">↩</button>
+              <button class="icon-btn del" title="Remove from log" onclick="delWin('${it.id}')">✕</button>
+            </div>
+          `).join('')}
+        </div>
+      </details>
+    `).join('');
+  } catch {}
+}
+
+window.restoreWin = async (id) => {
+  await fetch(`/api/accomplished/${id}/restore`, { method: 'POST', headers: HDR, body: '{}' });
+  toast('Restored to Morning / Today');
+  loadAccomplished(); loadNotes();
+};
+window.delWin = async (id) => {
+  await fetch(`/api/accomplished/${id}`, { method: 'DELETE', headers: HDR });
+  loadAccomplished(); loadNotes();
+};
+
+window.toggleRemMode = () => {
+  const isDaily = document.getElementById('rMode').value === 'daily';
+  document.getElementById('rEveryWrap').classList.toggle('hidden', isDaily);
+  document.getElementById('rTimeWrap').classList.toggle('hidden', !isDaily);
+};
+
+async function loadReminders() {
+  try {
+    const data = await fetch('/api/reminders', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
+    const list = document.getElementById('remList');
+    list.innerHTML = (data.reminders || []).map(r => `
+      <div class="card" style="margin-bottom:8px;">
+        <div class="row" style="justify-content:space-between;">
+          <label class="row" style="cursor:pointer; font-weight:800; color:${r.enabled ? 'var(--cyan)' : 'var(--muted)'};">
+            <input type="checkbox" ${r.enabled ? 'checked' : ''} style="width:auto;" onchange="patchRem('${r.id}', {enabled: this.checked})" />
+            ${esc(r.title)}
+          </label>
+          <div class="row">
+            <button class="btn" style="padding:2px 6px; font-size:10.5px;" onclick="testRem('${r.id}')" title="Send test notification now">🔔 Test</button>
+            <button class="icon-btn del" onclick="delRem('${r.id}')">✕</button>
+          </div>
+        </div>
+        <div style="font-size:11.5px; color:var(--muted); margin-top:4px;">${esc(r.message)}</div>
+        <div class="row" style="justify-content:space-between; margin-top:6px; font-size:11px; color:var(--gold);">
+          <span>${r.mode === 'daily' ? `🕐 Daily at ${esc(r.daily_time)}` : `🔁 Every ${r.every_min} min`}</span>
+          <label class="row" style="cursor:pointer; color:var(--muted);">
+            <input type="checkbox" ${r.notify_phone ? 'checked' : ''} style="width:auto;" onchange="patchRem('${r.id}', {notify_phone: this.checked})" /> 📲 Phone
+          </label>
         </div>
       </div>
-      ${m.title ? `<strong style="font-size:12px;">${esc(m.title)}</strong>` : ''}
-      <div style="font-size:11.5px; color:var(--text); opacity:0.9;">${esc((m.body || '').slice(0, 180))}</div>
-    </div>
-  `).join('') || '<div style="color:var(--muted); font-size:11.5px;">No open board items.</div>';
+    `).join('') || '<div style="color:var(--muted); text-align:center;">No reminders configured yet.</div>';
+  } catch {}
 }
 
-function toggleProviderFields() {
+window.patchRem = async (id, body) => {
+  await fetch(`/api/reminders/${id}`, { method: 'PATCH', headers: HDR, body: JSON.stringify(body) });
+  loadReminders();
+};
+window.delRem = async (id) => {
+  await fetch(`/api/reminders/${id}`, { method: 'DELETE', headers: HDR });
+  loadReminders();
+};
+window.testRem = async (id) => {
+  await fetch(`/api/reminders/${id}/test`, { method: 'POST', headers: HDR, body: '{}' });
+  toast('🔔 Test reminder popup sent!');
+};
+
+document.getElementById('remForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const title = document.getElementById('rTitle').value.trim();
+  if (!title) return;
+  await fetch('/api/reminders', {
+    method: 'POST', headers: HDR,
+    body: JSON.stringify({
+      title,
+      message: document.getElementById('rMsg').value.trim() || title,
+      mode: document.getElementById('rMode').value,
+      every_min: Number(document.getElementById('rEvery').value || 45),
+      daily_time: document.getElementById('rTime').value || '09:00',
+      notify_phone: document.getElementById('rPhone').checked,
+    }),
+  });
+  e.target.reset();
+  document.getElementById('rEvery').value = 45;
+  toggleRemMode();
+  toast('⏰ Reminder saved!');
+  loadReminders();
+};
+
+async function loadBoard() {
+  try {
+    const b = await fetch('/api/board', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
+    const sec = document.getElementById('boardSection');
+    document.getElementById('chkBoardWrap').classList.toggle('hidden', !b.enabled);
+    if (!b.enabled) { sec.classList.add('hidden'); return; }
+    sec.classList.remove('hidden');
+    document.getElementById('boardPill').textContent = b.online ? `${b.messages.length} synced` : 'Offline';
+    const list = document.getElementById('boardList');
+    if (!b.online) { list.innerHTML = `<div style="color:var(--muted); font-size:11.5px;">Board unreachable (${esc(b.board_url)}). Local Markdown stays synced!</div>`; return; }
+    list.innerHTML = (b.messages || []).slice(0, 10).map(m => `
+      <div class="board-card">
+        <div class="row" style="justify-content:space-between; font-size:10.5px; color:var(--muted);">
+          <span><strong style="color:var(--cyan);">@${esc(m.author)}</strong> · ${esc(m.kind)}</span>
+          <div class="row">
+            ${m.kind === 'proposal' ? `<button class="btn green" style="padding:1px 5px; font-size:10px;" onclick="boardStatus(${m.id},'approved')">✓</button><button class="btn red" style="padding:1px 5px; font-size:10px;" onclick="boardStatus(${m.id},'denied')">✕</button>` : `<button class="btn" style="padding:1px 5px; font-size:10px;" onclick="boardStatus(${m.id},'done')">Done</button>`}
+          </div>
+        </div>
+        ${m.title ? `<strong style="font-size:12px;">${esc(m.title)}</strong>` : ''}
+        <div style="font-size:11.5px; color:var(--text); opacity:0.9;">${esc((m.body || '').slice(0, 180))}</div>
+      </div>
+    `).join('') || '<div style="color:var(--muted); font-size:11.5px;">No open board items.</div>';
+  } catch {}
+}
+
+window.toggleProviderFields = () => {
   const isCli = document.getElementById('cAiProvider').value === 'cli';
   document.getElementById('cliFields').classList.toggle('hidden', !isCli);
   document.getElementById('httpAiFields').classList.toggle('hidden', isCli);
-}
+};
 
 async function loadConfigUI() {
-  const res = await fetch('/api/config', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
-  CFG = res.config || {};
-  document.getElementById('cNotesFile').value = CFG.notes_file || '';
-  document.getElementById('cBoardOn').checked = Boolean(CFG.board_sync_enabled);
-  document.getElementById('cBoardUrl').value = CFG.board_url || '';
-  document.getElementById('cAiProvider').value = CFG.ai_provider || 'ollama';
-  document.getElementById('cAiCli').value = CFG.ai_cli_cmd || '';
-  document.getElementById('cAiUrl').value = CFG.ai_endpoint_url || '';
-  document.getElementById('cAiModel').value = CFG.ai_model || '';
-  document.getElementById('cAiKey').value = CFG.ai_api_key || '';
-  document.getElementById('cLeftClick').value = CFG.tray_left_click || 'quick_entry';
-  document.getElementById('cDoubleClick').value = CFG.tray_double_click || 'toggle_full';
-  document.getElementById('cDoubleMs').value = CFG.tray_double_click_ms || 280;
-  document.getElementById('cSttProvider').value = CFG.stt_provider || 'faster_whisper';
-  document.getElementById('cSttModel').value = CFG.stt_model || 'base.en';
-  document.getElementById('cSttUrl').value = CFG.stt_endpoint_url || '';
-  document.getElementById('cApiToken').value = CFG.api_token || '';
-  toggleProviderFields();
+  try {
+    const res = await fetch('/api/config', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
+    CFG = res.config || {};
+    document.getElementById('cNotesFile').value = CFG.notes_file || '';
+    document.getElementById('cAllowLan').checked = CFG.listen_host === '0.0.0.0';
+    document.getElementById('cBoardOn').checked = Boolean(CFG.board_sync_enabled);
+    document.getElementById('cBoardUrl').value = CFG.board_url || '';
+    document.getElementById('cPhoneOn').checked = Boolean(CFG.phone_push_enabled);
+    document.getElementById('cPhoneProvider').value = CFG.phone_push_provider || 'ntfy';
+    document.getElementById('cPhoneUrl').value = CFG.phone_push_url || '';
+    document.getElementById('cPhoneToken').value = CFG.phone_push_token || '';
+    document.getElementById('cQuietOn').checked = Boolean(CFG.quiet_hours_enabled);
+    document.getElementById('cQuietStart').value = CFG.quiet_start || '23:00';
+    document.getElementById('cQuietEnd').value = CFG.quiet_end || '08:00';
+    document.getElementById('cAiProvider').value = CFG.ai_provider || 'ollama';
+    document.getElementById('cAiCli').value = CFG.ai_cli_cmd || '';
+    document.getElementById('cAiUrl').value = CFG.ai_endpoint_url || '';
+    document.getElementById('cAiModel').value = CFG.ai_model || '';
+    document.getElementById('cAiKey').value = CFG.ai_api_key || '';
+    document.getElementById('cLeftClick').value = CFG.tray_left_click || 'quick_entry';
+    document.getElementById('cDoubleClick').value = CFG.tray_double_click || 'toggle_full';
+    document.getElementById('cDoubleMs').value = CFG.tray_double_click_ms || 280;
+    document.getElementById('cSttProvider').value = CFG.stt_provider || 'faster_whisper';
+    document.getElementById('cSttModel').value = CFG.stt_model || 'base.en';
+    document.getElementById('cSttUrl').value = CFG.stt_endpoint_url || '';
+    document.getElementById('cApiToken').value = CFG.api_token || '';
+    toggleProviderFields();
+
+    const urls = res.network_urls || [];
+    document.getElementById('netUrlsBox').innerHTML = urls.length
+      ? urls.map(u => `<div style="margin-top:3px;">🔗 <code>${esc(u)}</code></div>`).join('')
+      : '<code>http://127.0.0.1:8765</code>';
+  } catch {}
 }
 
 window.toggleNote = async (id, done) => {
-  await fetch(`/api/notes/${id}`, { method: 'PATCH', headers: HDR, body: JSON.stringify({ done }) });
-  loadNotes();
+  try {
+    await fetch(`/api/notes/${id}`, { method: 'PATCH', headers: HDR, body: JSON.stringify({ done }) });
+    if (done) toast('🏆 Logged to Accomplished!');
+    loadNotes();
+  } catch {
+    const q = getQueue(); q.push({ op: 'toggle', id, done }); saveQueue(q);
+    if (LAST_NOTES) {
+      LAST_NOTES.sections.forEach(s => s.items.forEach(it => { if (it.id === id) it.done = done; }));
+      renderNotesData(LAST_NOTES);
+    }
+    toast('📴 Queued for auto-sync on Home WiFi');
+  }
 };
 window.delNote = async (id) => {
-  await fetch(`/api/notes/${id}`, { method: 'DELETE', headers: HDR });
-  loadNotes();
+  try {
+    await fetch(`/api/notes/${id}`, { method: 'DELETE', headers: HDR });
+    loadNotes();
+  } catch {
+    const q = getQueue(); q.push({ op: 'delete', id }); saveQueue(q);
+    if (LAST_NOTES) {
+      LAST_NOTES.sections.forEach(s => { s.items = s.items.filter(it => it.id !== id); });
+      renderNotesData(LAST_NOTES);
+    }
+  }
+};
+window.pushNoteToPhone = async (text) => {
+  const res = await fetch('/api/phone/push', { method: 'POST', headers: HDR, body: JSON.stringify({ title: 'EkkoRoot Note', message: text }) }).then(r => r.json());
+  toast(res.ok ? '📲 Sent to your phone!' : `⚠️ ${res.error || 'Enable Phone Push in Setup'}`);
 };
 window.boardStatus = async (id, status) => {
   await fetch(`/api/board/${id}`, { method: 'PATCH', headers: HDR, body: JSON.stringify({ status }) });
@@ -406,25 +752,16 @@ document.getElementById('btnMic').onclick = async () => {
   if (!VOICE_REC) {
     const res = await fetch('/api/voice/start', { method: 'POST', headers: HDR, body: '{}' }).then(r => r.json());
     if (!res.ok) { inp.placeholder = '⚠️ ' + (res.error || 'Mic error'); return; }
-    VOICE_REC = true;
-    btn.className = 'btn red';
-    btn.textContent = '⏹️';
+    VOICE_REC = true; btn.className = 'btn red'; btn.textContent = '⏹️';
     inp.placeholder = '🎙️ Listening... click ⏹️ when done speaking';
   } else {
-    VOICE_REC = false;
-    btn.className = 'btn';
-    btn.textContent = '⏳';
+    VOICE_REC = false; btn.className = 'btn'; btn.textContent = '⏳';
     inp.placeholder = '⏳ Transcribing locally on CPU...';
     const res = await fetch('/api/voice/stop', { method: 'POST', headers: HDR, body: '{}' }).then(r => r.json());
-    btn.className = 'btn cyan';
-    btn.textContent = '🎙️';
+    btn.className = 'btn cyan'; btn.textContent = '🎙️';
     inp.placeholder = 'Add a morning note or dictate with 🎙️...';
-    if (res.ok && res.text) {
-      inp.value = (inp.value.trim() + ' ' + res.text).trim();
-      inp.focus();
-    } else if (!res.ok) {
-      inp.placeholder = '⚠️ ' + (res.error || 'Dictation failed');
-    }
+    if (res.ok && res.text) { inp.value = (inp.value.trim() + ' ' + res.text).trim(); inp.focus(); }
+    else if (!res.ok) { inp.placeholder = '⚠️ ' + (res.error || 'Dictation failed'); }
   }
 };
 
@@ -433,20 +770,26 @@ document.getElementById('addForm').onsubmit = async (e) => {
   const inp = document.getElementById('inpText');
   const txt = inp.value.trim();
   if (!txt) return;
+  const sec = document.getElementById('selSection').value || 'Morning / Today';
   inp.value = '';
-  await fetch('/api/notes', {
-    method: 'POST', headers: HDR,
-    body: JSON.stringify({
-      section: document.getElementById('selSection').value,
-      text: txt,
-      sync_board: document.getElementById('chkPostBoard').checked,
-    }),
-  });
-  loadNotes();
-  if (document.getElementById('chkPostBoard').checked) loadBoard();
+  try {
+    await fetch('/api/notes', {
+      method: 'POST', headers: HDR,
+      body: JSON.stringify({ section: sec, text: txt, sync_board: document.getElementById('chkPostBoard').checked }),
+    });
+    loadNotes();
+    if (document.getElementById('chkPostBoard').checked) loadBoard();
+  } catch {
+    const q = getQueue(); q.push({ op: 'add', section: sec, text: txt }); saveQueue(q);
+    if (LAST_NOTES) {
+      const target = LAST_NOTES.sections.find(s => s.name === sec) || LAST_NOTES.sections[0];
+      target.items.push({ id: 'tmp-' + Date.now(), section: sec, done: false, author: '', text: txt });
+      renderNotesData(LAST_NOTES);
+    }
+    toast('📴 Saved offline — will auto-sync on Home WiFi!');
+  }
 };
 
-let LAST_BRIEF = null;
 window.saveBriefToNotes = async () => {
   if (!LAST_BRIEF) return;
   const line = LAST_BRIEF.reply.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 2).join(' · ').slice(0, 240);
@@ -458,6 +801,7 @@ window.saveBriefToNotes = async () => {
 };
 
 document.getElementById('btnAiBrief').onclick = async () => {
+  switchTab('notes');
   const box = document.getElementById('aiReplyBox');
   box.classList.remove('hidden');
   box.textContent = '✨ Asking your configured AI for a Morning Brief...';
@@ -479,30 +823,38 @@ document.getElementById('btnAiBrief').onclick = async () => {
   }
 };
 
+document.getElementById('btnTestPush').onclick = async () => {
+  const res = await fetch('/api/phone/push', {
+    method: 'POST', headers: HDR,
+    body: JSON.stringify({ title: 'EkkoRoot Tray Notes', message: 'Test push from your PC worked! ✨' }),
+  }).then(r => r.json());
+  toast(res.ok ? '📲 Test push delivered!' : `⚠️ ${res.error || 'Failed'}`);
+};
+
 document.getElementById('btnClearDone').onclick = async () => {
-  await fetch('/api/notes/clear-done', { method: 'POST', headers: HDR, body: '{}' });
+  const res = await fetch('/api/notes/clear-done', { method: 'POST', headers: HDR, body: '{}' }).then(r => r.json());
+  toast(res.archived ? `🏆 Archived ${res.archived} win(s) to Done!` : 'No checked items to archive');
   loadNotes();
 };
 document.getElementById('btnOpenFile').onclick = () => fetch('/api/notes/open-file', { method: 'POST', headers: HDR, body: '{}' });
 document.getElementById('btnRefresh').onclick = () => refreshAll();
-document.getElementById('btnSettings').onclick = () => {
-  document.getElementById('viewNotes').classList.add('hidden');
-  document.getElementById('viewSettings').classList.remove('hidden');
-  loadConfigUI();
-};
-document.getElementById('btnBackNotes').onclick = () => {
-  document.getElementById('viewSettings').classList.add('hidden');
-  document.getElementById('viewNotes').classList.remove('hidden');
-  refreshAll();
-};
+
 document.getElementById('cfgForm').onsubmit = async (e) => {
   e.preventDefault();
   await fetch('/api/config', {
     method: 'PUT', headers: HDR,
     body: JSON.stringify({
       notes_file: document.getElementById('cNotesFile').value,
+      listen_host: document.getElementById('cAllowLan').checked ? '0.0.0.0' : '127.0.0.1',
       board_sync_enabled: document.getElementById('cBoardOn').checked,
       board_url: document.getElementById('cBoardUrl').value,
+      phone_push_enabled: document.getElementById('cPhoneOn').checked,
+      phone_push_provider: document.getElementById('cPhoneProvider').value,
+      phone_push_url: document.getElementById('cPhoneUrl').value,
+      phone_push_token: document.getElementById('cPhoneToken').value,
+      quiet_hours_enabled: document.getElementById('cQuietOn').checked,
+      quiet_start: document.getElementById('cQuietStart').value,
+      quiet_end: document.getElementById('cQuietEnd').value,
       ai_provider: document.getElementById('cAiProvider').value,
       ai_cli_cmd: document.getElementById('cAiCli').value,
       ai_endpoint_url: document.getElementById('cAiUrl').value,
@@ -517,12 +869,15 @@ document.getElementById('cfgForm').onsubmit = async (e) => {
       api_token: document.getElementById('cApiToken').value,
     }),
   });
-  document.getElementById('btnBackNotes').click();
+  toast('💾 Settings saved!');
+  switchTab('notes');
+  refreshAll();
 };
 
+window.addEventListener('online', () => { flushOfflineQueue().then(() => refreshAll()); });
 window.refreshAll = async () => { await Promise.all([loadNotes(), loadBoard()]); };
 refreshAll();
-setInterval(loadNotes, 5000);
+setInterval(loadNotes, 6000);
 setInterval(loadBoard, 30000);
 </script>
 </body>
