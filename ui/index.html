@@ -672,6 +672,7 @@ document.getElementById('btnTheme').onclick = () => applyTheme(document.body.cla
 function renderBoardPills(boards) {
   if (!boards || !boards.length) return;
   const bar = document.getElementById('boardBar');
+  bar.style.gridTemplateColumns = `repeat(${boards.length}, 1fr)`;
   bar.innerHTML = boards.map(b => `
     <button class="board-pill ${b.id === ACTIVE_BOARD ? 'active' : ''}" data-board="${esc(b.id)}">
       ${esc(b.icon)} ${esc(b.label)}

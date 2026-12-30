@@ -57,11 +57,11 @@ def normalize_board(board: str | None) -> str:
 def get_board_meta(cfg: dict[str, Any]) -> list[dict[str, str]]:
     u1 = (cfg.get("user1_name") or "Me").strip()[:24] or "Me"
     u2 = (cfg.get("user2_name") or "Partner").strip()[:24] or "Partner"
-    return [
-        {"id": "user1", "label": u1, "icon": "👤"},
-        {"id": "user2", "label": u2, "icon": "💜"},
-        {"id": "shared", "label": "Shared", "icon": "🤝"},
-    ]
+    boards = [{"id": "user1", "label": u1, "icon": "👤"}]
+    if not cfg.get("hide_partner_board"):
+        boards.append({"id": "user2", "label": u2, "icon": "💜"})
+    boards.append({"id": "shared", "label": "Shared", "icon": "🤝"})
+    return boards
 
 
 def get_board_notes_path(cfg: dict[str, Any], board: str = "user1") -> Path:
