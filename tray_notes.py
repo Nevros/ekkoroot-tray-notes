@@ -382,8 +382,11 @@ def read_notes_state(board: str = "user1") -> dict[str, Any]:
                 meta = v12_store.get_item_meta(cfg, b, it["text"])
                 it["goal_id"] = meta["goal_id"]
                 it["goal_title"] = goal_map.get(meta["goal_id"], "")
+                it["focused"] = bool(meta.get("focused", False))
                 it["progress"] = meta["progress"]
                 it["attachments"] = meta["attachments"]
+            # Pin yellow-focused open items cleanly to the top of each list (stable order)
+            sec["items"].sort(key=lambda x: (1 if x["done"] else 0, 0 if (x["focused"] and not x["done"]) else 1))
         open_count = sum(1 for s in sections for it in s["items"] if not it["done"])
         acc = read_accomplished_state()
         lrn = v12_store.list_learning_opportunities(cfg)
@@ -483,8 +486,15 @@ def patch_note_item(note_id: str, patch: dict[str, Any], board: str = "user1") -
         p.write_text(serialize_markdown_notes(preamble, sections), encoding="utf-8")
     if "goal_id" in patch and found:
         v12_store.update_item_meta(cfg, b, found["text"], goal_id=str(patch.get("goal_id") or ""))
+    if "focused" in patch and found:
+        v12_store.update_item_meta(cfg, b, found["text"], focused=bool(patch.get("focused")))
+    elif newly_done and found:
+        v12_store.update_item_meta(cfg, b, found["text"], focused=False)
     if newly_done and found:
         record_accomplished(found["text"], author=found.get("author", ""))
+    if found:
+        meta = v12_store.get_item_meta(cfg, b, found["text"])
+        found["focused"] = bool(meta.get("focused", False))
     return found
 
 
@@ -1046,7 +1056,7 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/health":
             st = read_notes_state("user1")
-            self._send_json(200, {"ok": True, "version": "1.2", "open_count": st["open_count"], "today_wins": st["today_wins"], "learning_count": st["learning_count"], "unread_ai": unread_ai_count})
+            self._send_json(200, {"ok": True, "version": "1.3", "open_count": st["open_count"], "today_wins": st["today_wins"], "learning_count": st["learning_count"], "unread_ai": unread_ai_count})
             return
 
         if not self._check_auth():

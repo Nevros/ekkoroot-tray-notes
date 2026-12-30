@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#121a30" />
-  <title>EkkoRoot Morning Notes v1.2</title>
+  <title>EkkoRoot Morning Notes v1.3</title>
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/svg+xml" href="/assets/ekkoroot-icon.svg" />
   <link rel="apple-touch-icon" href="/assets/ekkoroot-icon-512.png" />
@@ -123,20 +123,50 @@
       font-weight: 800; font-size: 12.5px; color: var(--gold); user-select: none;
     }
     details.sec summary::-webkit-details-marker { display: none; }
+    details.sec summary > span:first-child::before {
+      content: '▸';
+      display: inline-block;
+      margin-right: 6px;
+      color: var(--cyan);
+      transition: transform 0.14s ease;
+    }
+    details.sec[open] summary > span:first-child::before {
+      content: '▾';
+    }
     details.sec[open] summary { border-bottom: 1px solid var(--border); }
     .pill {
       font-size: 10.5px; padding: 1px 7px; border-radius: 999px;
       background: rgba(56, 242, 216, 0.15); color: var(--cyan); font-weight: 700;
     }
     .pill.gold { background: rgba(245, 194, 107, 0.18); color: var(--gold); }
+    .pill.yellow { background: rgba(250, 204, 21, 0.22); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.45); }
     .pill.green { background: rgba(34, 197, 94, 0.18); color: var(--green); }
     .pill.amber { background: rgba(245, 158, 11, 0.2); color: var(--amber); }
     .sec-body { padding: 6px 8px; display: flex; flex-direction: column; gap: 6px; }
 
     .item-wrap {
       border-radius: 8px; background: var(--surface); border: 1px solid transparent; padding: 6px 7px;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
     }
     .item-wrap:hover { border-color: var(--border); }
+    .item-wrap.focused {
+      background: rgba(250, 204, 21, 0.13);
+      border: 1px solid rgba(250, 204, 21, 0.55);
+      border-left: 4px solid #facc15;
+      box-shadow: 0 0 12px rgba(250, 204, 21, 0.12);
+    }
+    .focus-tag {
+      display: inline-block; font-size: 9.5px; font-weight: 900; letter-spacing: 0.04em;
+      padding: 1px 6px; border-radius: 999px; margin-right: 5px;
+      background: rgba(250, 204, 21, 0.24); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.5);
+    }
+    .icon-btn.focus-btn { opacity: 0.55; }
+    .icon-btn.focus-btn:hover { opacity: 1; color: #facc15; }
+    .icon-btn.focus-btn.active {
+      opacity: 1;
+      color: #facc15;
+      text-shadow: 0 0 8px rgba(250, 204, 21, 0.75);
+    }
     .item { display: flex; align-items: flex-start; gap: 6px; }
     .item.done .item-text { text-decoration: line-through; opacity: 0.55; }
     .item input[type=checkbox] { margin-top: 2px; width: 15px; height: 15px; accent-color: var(--cyan); cursor: pointer; flex-shrink: 0; }
@@ -239,7 +269,7 @@
   <header class="topbar">
     <div class="brand">
       <img src="/assets/ekkoroot-icon.svg" alt="EkkoRoot" />
-      <div>Morning<span>Notes</span> <small style="font-size:10px;color:var(--cyan);">v1.2</small></div>
+      <div>Morning<span>Notes</span> <small style="font-size:10px;color:var(--cyan);">v1.3</small></div>
     </div>
     <div class="row">
       <span id="syncPill" class="pill green" title="Sync status">● Synced</span>
@@ -287,9 +317,16 @@
 
     <div class="scroll" id="scrollArea">
       <div id="aiReplyBox" class="ai-box hidden"></div>
+      <div class="row" style="justify-content:space-between; margin-bottom:6px; font-size:11px; color:var(--muted);">
+        <span>⭐ Tap star on any item to pin yellow Focus to top</span>
+        <div class="row">
+          <button class="btn" style="padding:2px 7px; font-size:10.5px;" onclick="setAllListsOpen('#pane-notes', true)">Expand All</button>
+          <button class="btn" style="padding:2px 7px; font-size:10.5px;" onclick="setAllListsOpen('#pane-notes', false)">Collapse All</button>
+        </div>
+      </div>
       <div id="sectionsWrap"></div>
 
-      <details class="sec" id="boardSection" open>
+      <details class="sec" id="boardSection" open ontoggle="setCollapsed('__sanctuary_board__', this.open)">
         <summary>
           <span>📋 Sanctuary Board Sync</span>
           <span class="pill" id="boardPill">Checking...</span>
@@ -302,30 +339,35 @@
   <!-- ==================== TAB 2: SHORT-TERM ↔ LONG-TERM LINKED GOALS ==================== -->
   <div id="pane-goals" class="pane hidden">
     <div class="scroll">
-      <div class="card">
-        <strong style="color:var(--gold); font-size:13px;">🎯 Add a Long-Term Goal</strong>
-        <form id="goalForm" style="margin-top:8px;">
-          <label class="field">Goal Title *
-            <input id="gTitle" type="text" required placeholder="e.g. Save for Our House / Launch BoothHop / Sleep Rhythm" />
-          </label>
-          <label class="field">Why It Matters (Your North Star)
-            <input id="gWhy" type="text" placeholder="Optional motivation note..." />
-          </label>
-          <div class="row" style="gap:8px; margin-bottom:8px;">
-            <label class="field" style="flex:1; margin:0;">Board
-              <select id="gBoard">
-                <option value="shared">🤝 Shared Together</option>
-                <option value="user1">👤 My Personal Goal</option>
-                <option value="user2">💜 Partner's Goal</option>
-              </select>
+      <details class="sec" open ontoggle="setCollapsed('__goal_form__', this.open)">
+        <summary>
+          <span>🎯 Add a Long-Term Goal</span>
+          <span class="pill gold">New</span>
+        </summary>
+        <div class="sec-body">
+          <form id="goalForm">
+            <label class="field">Goal Title *
+              <input id="gTitle" type="text" required placeholder="e.g. Save for Our House / Launch BoothHop / Sleep Rhythm" />
             </label>
-            <label class="field" style="flex:1; margin:0;">Target Date (Optional)
-              <input id="gDate" type="date" />
+            <label class="field">Why It Matters (Your North Star)
+              <input id="gWhy" type="text" placeholder="Optional motivation note..." />
             </label>
-          </div>
-          <button class="btn gold" type="submit" style="width:100%; padding:6px;">+ Create Long-Term Goal</button>
-        </form>
-      </div>
+            <div class="row" style="gap:8px; margin-bottom:8px;">
+              <label class="field" style="flex:1; margin:0;">Board
+                <select id="gBoard">
+                  <option value="shared">🤝 Shared Together</option>
+                  <option value="user1">👤 My Personal Goal</option>
+                  <option value="user2">💜 Partner's Goal</option>
+                </select>
+              </label>
+              <label class="field" style="flex:1; margin:0;">Target Date (Optional)
+                <input id="gDate" type="date" />
+              </label>
+            </div>
+            <button class="btn gold" type="submit" style="width:100%; padding:6px;">+ Create Long-Term Goal</button>
+          </form>
+        </div>
+      </details>
       <div id="goalsList"></div>
     </div>
   </div>
@@ -361,36 +403,47 @@
   <!-- ==================== TAB 4: RECURRING & TIMED REMINDERS ==================== -->
   <div id="pane-timers" class="pane hidden">
     <div class="scroll">
-      <div class="card">
-        <strong style="color:var(--gold); font-size:13px;">➕ Add Reminder Popup</strong>
-        <form id="remForm" style="margin-top:8px;">
-          <label class="field">Title *
-            <input id="rTitle" type="text" required placeholder="e.g. Drink Water / Take Meds / Stretch" />
-          </label>
-          <label class="field">Popup Message
-            <input id="rMsg" type="text" placeholder="Friendly reminder message..." />
-          </label>
-          <div class="row" style="gap:8px; margin-bottom:8px;">
-            <label class="field" style="flex:1; margin:0;">Schedule Type
-              <select id="rMode" onchange="toggleRemMode()">
-                <option value="interval">🔁 Every X Minutes</option>
-                <option value="daily">🕐 Daily at Clock Time</option>
-              </select>
+      <details class="sec" open ontoggle="setCollapsed('__rem_form__', this.open)">
+        <summary>
+          <span>➕ Add Reminder Popup</span>
+          <span class="pill gold">New</span>
+        </summary>
+        <div class="sec-body">
+          <form id="remForm">
+            <label class="field">Title *
+              <input id="rTitle" type="text" required placeholder="e.g. Drink Water / Take Meds / Stretch" />
             </label>
-            <label class="field" id="rEveryWrap" style="width:110px; margin:0;">Minutes
-              <input id="rEvery" type="number" min="1" max="1440" value="45" />
+            <label class="field">Popup Message
+              <input id="rMsg" type="text" placeholder="Friendly reminder message..." />
             </label>
-            <label class="field hidden" id="rTimeWrap" style="width:110px; margin:0;">Time (24h)
-              <input id="rTime" type="time" value="09:00" />
+            <div class="row" style="gap:8px; margin-bottom:8px;">
+              <label class="field" style="flex:1; margin:0;">Schedule Type
+                <select id="rMode" onchange="toggleRemMode()">
+                  <option value="interval">🔁 Every X Minutes</option>
+                  <option value="daily">🕐 Daily at Clock Time</option>
+                </select>
+              </label>
+              <label class="field" id="rEveryWrap" style="width:110px; margin:0;">Minutes
+                <input id="rEvery" type="number" min="1" max="1440" value="45" />
+              </label>
+              <label class="field hidden" id="rTimeWrap" style="width:110px; margin:0;">Time (24h)
+                <input id="rTime" type="time" value="09:00" />
+              </label>
+            </div>
+            <label class="row" style="font-size:11.5px; color:var(--muted); margin-bottom:8px; cursor:pointer;">
+              <input id="rPhone" type="checkbox" style="width:auto;" /> 📲 Also send push notification to my Phone
             </label>
-          </div>
-          <label class="row" style="font-size:11.5px; color:var(--muted); margin-bottom:8px; cursor:pointer;">
-            <input id="rPhone" type="checkbox" style="width:auto;" /> 📲 Also send push notification to my Phone
-          </label>
-          <button class="btn gold" type="submit" style="width:100%; padding:6px;">+ Save Reminder</button>
-        </form>
-      </div>
-      <div id="remList"></div>
+            <button class="btn gold" type="submit" style="width:100%; padding:6px;">+ Save Reminder</button>
+          </form>
+        </div>
+      </details>
+      <details class="sec" open ontoggle="setCollapsed('__rem_list__', this.open)">
+        <summary>
+          <span>⏰ Active Reminders</span>
+          <span class="pill" id="remCountPill">0</span>
+        </summary>
+        <div class="sec-body" id="remList"></div>
+      </details>
     </div>
   </div>
 
@@ -519,7 +572,7 @@
   </div>
 
   <footer class="footer">
-    <span id="statusTxt">EkkoRoot Works v1.2</span>
+    <span id="statusTxt">EkkoRoot Works v1.3</span>
     <div class="row">
       <button class="btn" id="btnOpenFile" style="padding:2px 6px; font-size:10.5px;">📝 .md</button>
       <button class="btn" id="btnClearDone" style="padding:2px 6px; font-size:10.5px;">🏆 Archive Done</button>
@@ -769,27 +822,33 @@ function renderNotesData(data) {
   document.getElementById('winBadge').textContent = data.today_wins ?? 0;
   document.getElementById('sectionsWrap').innerHTML = data.sections.map(sec => {
     const openCnt = sec.items.filter(x => !x.done).length;
+    const focusCnt = sec.items.filter(x => x.focused && !x.done).length;
     const defaultOpen = !(sec.name === 'Noon' || sec.name === 'Night') || sec.items.length > 0;
     const isOpen = (sec.name in collapsed) ? !collapsed[sec.name] : defaultOpen;
     return `
       <details class="sec" ${isOpen ? 'open' : ''} ontoggle="setCollapsed('${esc(sec.name)}', this.open)">
         <summary>
           <span>${sectionIcon(sec.name)} ${esc(sec.name)}</span>
-          <span class="pill">${openCnt} open</span>
+          <span class="row" style="gap:4px;">
+            ${focusCnt ? `<span class="pill yellow">⭐ ${focusCnt}</span>` : ''}
+            <span class="pill">${openCnt} open</span>
+          </span>
         </summary>
         <div class="sec-body">
           ${sec.items.length ? sec.items.map(it => {
             const pCnt = (it.progress || []).length;
             const aCnt = (it.attachments || []).length;
             const isDrawerOpen = OPEN_DRAWERS.has(it.id);
+            const isFocused = Boolean(it.focused && !it.done);
             const metaBadge = (pCnt || aCnt) ? `<span style="font-size:10px;color:var(--cyan);margin-left:4px;">${pCnt ? `💬${pCnt}` : ''}${aCnt ? ` 📎${aCnt}` : ''}</span>` : '';
             return `
-            <div class="item-wrap">
+            <div class="item-wrap ${isFocused ? 'focused' : ''}">
               <div class="item ${it.done ? 'done' : ''}">
                 <input type="checkbox" ${it.done ? 'checked' : ''} onchange="toggleNote('${it.id}', this.checked)" />
                 <div class="item-text">
-                  ${it.author ? `<span class="author-tag">${esc(it.author)}</span>` : ''}${esc(it.text)}${it.goal_title ? `<span class="goal-tag">🎯 ${esc(it.goal_title)}</span>` : ''}${metaBadge}
+                  ${isFocused ? '<span class="focus-tag">⭐ FOCUS</span>' : ''}${it.author ? `<span class="author-tag">${esc(it.author)}</span>` : ''}${esc(it.text)}${it.goal_title ? `<span class="goal-tag">🎯 ${esc(it.goal_title)}</span>` : ''}${metaBadge}
                 </div>
+                <button class="icon-btn focus-btn ${isFocused ? 'active' : ''}" title="${isFocused ? 'Unpin yellow Focus' : 'Pin as yellow Focus at top of list'}" onclick="toggleFocus('${it.id}', ${!isFocused})">⭐</button>
                 <button class="icon-btn" title="Progress notes &amp; screenshots" onclick="toggleDrawer('${it.id}')">💬</button>
                 <button class="icon-btn learn" title="Log as Learning Opportunity" onclick="openLearnForNote('${it.id}')">🌱</button>
                 <button class="icon-btn" title="Push to Phone" onclick="pushNoteToPhone('${esc(it.text)}')">📲</button>
@@ -924,45 +983,51 @@ async function loadGoals() {
       wrap.innerHTML = '<div class="card" style="text-align:center;color:var(--muted);">Add a Long-Term Goal above, then break it into tiny Short-Term steps!</div>';
       return;
     }
+    const collapsed = getCollapsed();
     wrap.innerHTML = LAST_GOALS.map(g => {
       const st = g.stats || { total: 0, wins: 0, learnings: 0, pct: 0 };
       const bLbl = g.board === 'shared' ? '🤝 Shared' : g.board === 'user2' ? '💜 Partner' : '👤 Personal';
+      const gKey = '__goal_' + g.id;
+      const gOpen = (gKey in collapsed) ? !collapsed[gKey] : true;
       return `
-        <div class="goal-card">
-          <div class="row" style="justify-content:space-between; align-items:flex-start;">
-            <div>
-              <strong style="color:var(--gold); font-size:13.5px;">🎯 ${esc(g.title)}</strong>
-              <div style="font-size:11px; color:var(--muted); margin-top:2px;">
+        <details class="sec" ${gOpen ? 'open' : ''} ontoggle="setCollapsed('${esc(gKey)}', this.open)" style="margin-bottom:8px;">
+          <summary>
+            <span>🎯 ${esc(g.title)}</span>
+            <span class="pill gold">${st.wins}/${st.total} (${st.pct}%)</span>
+          </summary>
+          <div class="sec-body">
+            <div class="row" style="justify-content:space-between; align-items:flex-start;">
+              <div style="font-size:11px; color:var(--muted);">
                 ${bLbl}${g.target_date ? ` · Target: ${esc(g.target_date)}` : ''}${g.why ? ` — ${esc(g.why)}` : ''}
               </div>
+              <button class="icon-btn del" title="Delete goal" onclick="delGoal('${esc(g.id)}')">✕</button>
             </div>
-            <button class="icon-btn del" title="Delete goal" onclick="delGoal('${esc(g.id)}')">✕</button>
-          </div>
-          <div class="prog-bar"><div style="width:${st.pct}%"></div></div>
-          <div class="row" style="justify-content:space-between; font-size:11px; color:var(--muted);">
-            <span>🏆 ${st.wins}/${st.total} steps done (${st.pct}%)</span>
-            <span>🌱 ${st.learnings} learning moment${st.learnings === 1 ? '' : 's'}</span>
-          </div>
-          <div style="display:flex; flex-direction:column; gap:5px;">
-            ${(g.steps || []).map(s => `
-              <div class="step-row ${esc(s.status)}">
-                <input type="checkbox" ${s.status === 'done' ? 'checked' : ''} style="margin-top:2px; width:14px; height:14px; accent-color:var(--cyan);" onchange="toggleStep('${esc(g.id)}','${esc(s.id)}', this.checked)" />
-                <div style="flex:1;">
-                  <div style="${s.status === 'done' ? 'text-decoration:line-through;' : ''}">${esc(s.text)}</div>
-                  ${s.reflection ? `<div style="font-size:11px; color:var(--amber); margin-top:2px;">🌱 ${esc(s.reflection)}</div>` : ''}
-                  ${(s.attachments || []).length ? `<div class="thumb-row">${s.attachments.map(a => `<img class="thumb" src="${esc(a.url)}" onclick="viewImage('${esc(a.url)}')" />`).join('')}</div>` : ''}
+            <div class="prog-bar"><div style="width:${st.pct}%"></div></div>
+            <div class="row" style="justify-content:space-between; font-size:11px; color:var(--muted);">
+              <span>🏆 ${st.wins}/${st.total} steps done (${st.pct}%)</span>
+              <span>🌱 ${st.learnings} learning moment${st.learnings === 1 ? '' : 's'}</span>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:5px;">
+              ${(g.steps || []).map(s => `
+                <div class="step-row ${esc(s.status)}">
+                  <input type="checkbox" ${s.status === 'done' ? 'checked' : ''} style="margin-top:2px; width:14px; height:14px; accent-color:var(--cyan);" onchange="toggleStep('${esc(g.id)}','${esc(s.id)}', this.checked)" />
+                  <div style="flex:1;">
+                    <div style="${s.status === 'done' ? 'text-decoration:line-through;' : ''}">${esc(s.text)}</div>
+                    ${s.reflection ? `<div style="font-size:11px; color:var(--amber); margin-top:2px;">🌱 ${esc(s.reflection)}</div>` : ''}
+                    ${(s.attachments || []).length ? `<div class="thumb-row">${s.attachments.map(a => `<img class="thumb" src="${esc(a.url)}" onclick="viewImage('${esc(a.url)}')" />`).join('')}</div>` : ''}
+                  </div>
+                  <button class="icon-btn learn" title="Log as Learning Opportunity" onclick="openLearnForStep('${esc(g.id)}','${esc(s.id)}','${esc(g.title)}','${esc(s.text)}')">🌱</button>
+                  <button class="icon-btn" title="Attach screenshot/photo" onclick="pickMedia('goal_step','${esc(g.id)}','${esc(s.id)}')">📎</button>
+                  <button class="icon-btn del" title="Remove step" onclick="delStep('${esc(g.id)}','${esc(s.id)}')">✕</button>
                 </div>
-                <button class="icon-btn learn" title="Log as Learning Opportunity" onclick="openLearnForStep('${esc(g.id)}','${esc(s.id)}','${esc(g.title)}','${esc(s.text)}')">🌱</button>
-                <button class="icon-btn" title="Attach screenshot/photo" onclick="pickMedia('goal_step','${esc(g.id)}','${esc(s.id)}')">📎</button>
-                <button class="icon-btn del" title="Remove step" onclick="delStep('${esc(g.id)}','${esc(s.id)}')">✕</button>
-              </div>
-            `).join('')}
+              `).join('')}
+            </div>
+            <div class="row">
+              <input id="stepInp-${esc(g.id)}" type="text" placeholder="Add a short-term step toward this goal..." style="flex:1; font-size:11.5px; padding:5px 7px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addStep('${esc(g.id)}');}" />
+              <button class="btn cyan" style="padding:4px 8px;" onclick="addStep('${esc(g.id)}')">+ Step</button>
+            </div>
           </div>
-          <div class="row">
-            <input id="stepInp-${esc(g.id)}" type="text" placeholder="Add a short-term step toward this goal..." style="flex:1; font-size:11.5px; padding:5px 7px;" onkeydown="if(event.key==='Enter'){event.preventDefault();addStep('${esc(g.id)}');}" />
-            <button class="btn cyan" style="padding:4px 8px;" onclick="addStep('${esc(g.id)}')">+ Step</button>
-          </div>
-        </div>
+        </details>
       `;
     }).join('');
   } catch {}
@@ -1023,8 +1088,12 @@ async function loadAccomplished() {
       wrap.innerHTML = '<div class="card" style="text-align:center; color:var(--muted);">Check off any task and your wins will celebrate right here! 🎉</div>';
       return;
     }
-    wrap.innerHTML = data.days.map(d => `
-      <details class="sec" open style="margin-bottom:8px;">
+    const collapsed = getCollapsed();
+    wrap.innerHTML = data.days.map((d, idx) => {
+      const dKey = '__win_' + d.date;
+      const dOpen = (dKey in collapsed) ? !collapsed[dKey] : idx < 2;
+      return `
+      <details class="sec" ${dOpen ? 'open' : ''} ontoggle="setCollapsed('${esc(dKey)}', this.open)" style="margin-bottom:8px;">
         <summary>
           <span>📅 ${esc(d.date)}</span>
           <span class="pill gold">${d.items.length} win${d.items.length === 1 ? '' : 's'}</span>
@@ -1048,7 +1117,7 @@ async function loadAccomplished() {
           `).join('')}
         </div>
       </details>
-    `).join('');
+    `; }).join('');
   } catch {}
 }
 
@@ -1062,17 +1131,28 @@ async function loadLearning() {
       wrap.innerHTML = '<div class="card" style="text-align:center; color:var(--muted);">Tap 🌱 next to any task or goal step to log a healthy Learning Opportunity reflection!</div>';
       return;
     }
-    wrap.innerHTML = items.map(x => `
-      <div class="card" style="margin-bottom:8px; border-left:3px solid var(--amber);">
-        <div class="row" style="justify-content:space-between; font-size:11px; color:var(--muted);">
-          <span>🌱 <strong>${esc(x.date)} ${esc(x.time)}</strong>${x.goal_title ? ` · 🎯 ${esc(x.goal_title)}` : ''}</span>
-          <button class="icon-btn del" onclick="delLearning('${esc(x.id)}')">✕</button>
+    const collapsed = getCollapsed();
+    const lOpen = ('__learn_list__' in collapsed) ? !collapsed['__learn_list__'] : true;
+    wrap.innerHTML = `
+      <details class="sec" ${lOpen ? 'open' : ''} ontoggle="setCollapsed('__learn_list__', this.open)">
+        <summary>
+          <span>🌱 Learning Reflections</span>
+          <span class="pill amber">${items.length}</span>
+        </summary>
+        <div class="sec-body">
+          ${items.map(x => `
+            <div class="card" style="margin-bottom:4px; border-left:3px solid var(--amber);">
+              <div class="row" style="justify-content:space-between; font-size:11px; color:var(--muted);">
+                <span>🌱 <strong>${esc(x.date)} ${esc(x.time)}</strong>${x.goal_title ? ` · 🎯 ${esc(x.goal_title)}` : ''}</span>
+                <button class="icon-btn del" onclick="delLearning('${esc(x.id)}')">✕</button>
+              </div>
+              <div style="font-weight:700; margin-top:4px;">${esc(x.task)}</div>
+              <div style="font-size:12px; color:var(--amber); margin-top:4px; line-height:1.4;"><em>Next time:</em> ${esc(x.takeaway)}</div>
+              ${x.attachment ? `<div class="thumb-row"><img class="thumb" src="${esc(x.attachment.url)}" onclick="viewImage('${esc(x.attachment.url)}')" /></div>` : ''}
+            </div>
+          `).join('')}
         </div>
-        <div style="font-weight:700; margin-top:4px;">${esc(x.task)}</div>
-        <div style="font-size:12px; color:var(--amber); margin-top:4px; line-height:1.4;"><em>Next time:</em> ${esc(x.takeaway)}</div>
-        ${x.attachment ? `<div class="thumb-row"><img class="thumb" src="${esc(x.attachment.url)}" onclick="viewImage('${esc(x.attachment.url)}')" /></div>` : ''}
-      </div>
-    `).join('');
+      </details>`;
   } catch {}
 }
 
@@ -1100,7 +1180,10 @@ window.toggleRemMode = () => {
 async function loadReminders() {
   try {
     const data = await fetch('/api/reminders', { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
-    document.getElementById('remList').innerHTML = (data.reminders || []).map(r => `
+    const rems = data.reminders || [];
+    const pill = document.getElementById('remCountPill');
+    if (pill) pill.textContent = String(rems.length);
+    document.getElementById('remList').innerHTML = rems.map(r => `
       <div class="card" style="margin-bottom:8px;">
         <div class="row" style="justify-content:space-between;">
           <label class="row" style="cursor:pointer; font-weight:800; color:${r.enabled ? 'var(--cyan)' : 'var(--muted)'};">
@@ -1231,6 +1314,23 @@ async function loadConfigUI() {
       : '<code>http://127.0.0.1:8765</code>';
   } catch {}
 }
+
+window.toggleFocus = async (id, focused) => {
+  try {
+    await fetch(`/api/notes/${id}?board=${ACTIVE_BOARD}`, {
+      method: 'PATCH', headers: HDR,
+      body: JSON.stringify({ focused, board: ACTIVE_BOARD }),
+    });
+    toast(focused ? '⭐ Pinned as yellow Focus at top!' : 'Unpinned from Focus');
+    loadNotes();
+  } catch {}
+};
+
+window.setAllListsOpen = (scopeSel, open) => {
+  document.querySelectorAll(`${scopeSel} details.sec`).forEach(el => {
+    el.open = open;
+  });
+};
 
 window.toggleNote = async (id, done) => {
   try {

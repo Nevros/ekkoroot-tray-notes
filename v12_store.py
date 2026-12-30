@@ -193,6 +193,7 @@ def get_item_meta(cfg: dict[str, Any], board: str, text: str) -> dict[str, Any]:
         return {
             "meta_key": k,
             "goal_id": entry.get("goal_id") or "",
+            "focused": bool(entry.get("focused", False)),
             "progress": list(entry.get("progress") or []),
             "attachments": list(entry.get("attachments") or []),
         }
@@ -204,6 +205,7 @@ def update_item_meta(
     text: str,
     *,
     goal_id: str | None = None,
+    focused: bool | None = None,
     add_progress: str | None = None,
     progress_author: str = "",
     add_attachment: dict[str, Any] | None = None,
@@ -212,9 +214,11 @@ def update_item_meta(
     with store_lock:
         data = _load_meta(cfg)
         k = item_meta_key(board, text)
-        entry = data["items"].setdefault(k, {"goal_id": "", "progress": [], "attachments": []})
+        entry = data["items"].setdefault(k, {"goal_id": "", "focused": False, "progress": [], "attachments": []})
         if goal_id is not None:
             entry["goal_id"] = str(goal_id).strip()
+        if focused is not None:
+            entry["focused"] = bool(focused)
         if add_progress and add_progress.strip():
             entry.setdefault("progress", []).append({
                 "id": _short_id("pr", add_progress),
