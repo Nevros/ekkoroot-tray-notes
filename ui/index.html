@@ -890,7 +890,7 @@ window.addProgress = async (id) => {
     method: 'POST', headers: HDR, body: JSON.stringify({ text: txt, board: ACTIVE_BOARD }),
   });
   toast('💬 Progress note saved!');
-  loadNotes();
+  loadNotes(true);
 };
 
 /* === LEARNING OPPORTUNITY REFLECTION MODAL === */
@@ -959,14 +959,31 @@ window.submitLearnModal = async () => {
   loadLearning();
 };
 
-async function loadNotes() {
+let LAST_NOTES_SIG = '';
+
+async function loadNotes(force = false) {
   try {
     await flushOfflineQueue();
     const data = await fetch(`/api/notes?board=${ACTIVE_BOARD}`, { headers: { 'X-Ekko-UI': '1' } }).then(r => r.json());
     updateSyncPill(false);
+    // If current board was hidden (e.g. hide_partner_board), fall back cleanly to first visible board
+    if (data.boards && data.boards.length && !data.boards.some(b => b.id === ACTIVE_BOARD)) {
+      ACTIVE_BOARD = data.boards[0].id;
+      localStorage.setItem(BOARD_KEY, ACTIVE_BOARD);
+      return loadNotes(true);
+    }
+    const sig = JSON.stringify([data.board, data.boards, data.open_count, data.today_wins, data.learning_count, data.sections]);
+    const wrap = document.getElementById('sectionsWrap');
+    const ae = document.activeElement;
+    const typingInsideList = !!(ae && wrap && wrap.contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA'));
+    if (!force && (typingInsideList || sig === LAST_NOTES_SIG)) {
+      return;
+    }
+    LAST_NOTES_SIG = sig;
     renderNotesData(data);
   } catch {
     updateSyncPill(true);
+    if (!force && LAST_NOTES) return;
     try {
       const cached = JSON.parse(localStorage.getItem(CACHE_KEY + '_' + ACTIVE_BOARD) || 'null');
       if (cached) renderNotesData(cached);
@@ -1323,7 +1340,7 @@ window.toggleFocus = async (id, focused) => {
       body: JSON.stringify({ focused, board: ACTIVE_BOARD }),
     });
     toast(focused ? '⭐ Pinned as yellow Focus at top!' : 'Unpinned from Focus');
-    loadNotes();
+    loadNotes(true);
   } catch {}
 };
 
@@ -1337,7 +1354,7 @@ window.toggleNote = async (id, done) => {
   try {
     await fetch(`/api/notes/${id}?board=${ACTIVE_BOARD}`, { method: 'PATCH', headers: HDR, body: JSON.stringify({ done, board: ACTIVE_BOARD }) });
     if (done) toast('🏆 Logged to Accomplished!');
-    loadNotes();
+    loadNotes(true);
   } catch {
     const q = getQueue(); q.push({ op: 'toggle', board: ACTIVE_BOARD, id, done }); saveQueue(q);
     if (LAST_NOTES) { LAST_NOTES.sections.forEach(s => s.items.forEach(it => { if (it.id === id) it.done = done; })); renderNotesData(LAST_NOTES); }
@@ -1395,7 +1412,7 @@ document.getElementById('addForm').onsubmit = async (e) => {
       method: 'POST', headers: HDR,
       body: JSON.stringify({ board: ACTIVE_BOARD, section: sec, text: txt, goal_id, sync_board: document.getElementById('chkPostBoard').checked }),
     });
-    loadNotes();
+    loadNotes(true);
     if (document.getElementById('chkPostBoard').checked) loadBoard();
   } catch {
     const q = getQueue(); q.push({ op: 'add', board: ACTIVE_BOARD, section: sec, text: txt }); saveQueue(q);
@@ -1495,9 +1512,9 @@ document.getElementById('cfgForm').onsubmit = async (e) => {
 };
 
 window.addEventListener('online', () => { flushOfflineQueue().then(() => refreshAll()); });
-window.refreshAll = async () => { await Promise.all([loadNotes(), loadBoard()]); };
+window.refreshAll = async () => { LAST_NOTES_SIG = ''; await Promise.all([loadNotes(true), loadBoard()]); };
 refreshAll();
-setInterval(loadNotes, 7000);
+setInterval(() => loadNotes(false), 7000);
 setInterval(loadBoard, 30000);
 </script>
 </body>
