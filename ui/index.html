@@ -572,8 +572,9 @@
   </div>
 
   <footer class="footer">
-    <span id="statusTxt">EkkoRoot Works v1.3</span>
+    <span id="statusTxt">EkkoRoot Works v1.4</span>
     <div class="row">
+      <button class="btn" id="btnEncryptBoard" style="padding:2px 6px; font-size:10.5px;" title="Toggle AES-256-GCM at-rest encryption for this board's .md file">🔓 Plain .md</button>
       <button class="btn" id="btnOpenFile" style="padding:2px 6px; font-size:10.5px;">📝 .md</button>
       <button class="btn" id="btnClearDone" style="padding:2px 6px; font-size:10.5px;">🏆 Archive Done</button>
     </div>
@@ -821,6 +822,12 @@ function renderNotesData(data) {
   if (prevG) gSel.value = prevG;
 
   document.getElementById('winBadge').textContent = data.today_wins ?? 0;
+  const encBtn = document.getElementById('btnEncryptBoard');
+  if (encBtn) {
+    const isEnc = !!data.encrypted;
+    encBtn.textContent = isEnc ? '🔒 Encrypted' : '🔓 Plain .md';
+    encBtn.classList.toggle('gold', isEnc);
+  }
   document.getElementById('sectionsWrap').innerHTML = data.sections.map(sec => {
     const openCnt = sec.items.filter(x => !x.done).length;
     const focusCnt = sec.items.filter(x => x.focused && !x.done).length;
@@ -1470,6 +1477,22 @@ document.getElementById('btnClearDone').onclick = async () => {
   const res = await fetch(`/api/notes/clear-done?board=${ACTIVE_BOARD}`, { method: 'POST', headers: HDR, body: JSON.stringify({ board: ACTIVE_BOARD }) }).then(r => r.json());
   toast(res.archived ? `🏆 Archived ${res.archived} win(s) to Growth!` : 'No checked items to archive');
   loadNotes();
+};
+document.getElementById('btnEncryptBoard').onclick = async () => {
+  const curEnc = !!(LAST_NOTES && LAST_NOTES.encrypted);
+  const nextEnc = !curEnc;
+  if (nextEnc) {
+    const ok = confirm('Encrypt this board on disk with AES-256-GCM?\n\nOnly EkkoRoot Tray Notes will be able to read the .md file (external editors & CLI tools will see ciphertext until you unlock it again).');
+    if (!ok) return;
+  }
+  const res = await fetch(`/api/notes/encryption?board=${ACTIVE_BOARD}`, {
+    method: 'POST', headers: HDR,
+    body: JSON.stringify({ board: ACTIVE_BOARD, encrypt: nextEnc }),
+  }).then(r => r.json());
+  if (res.ok) {
+    renderNotesData(res.state);
+    toast(nextEnc ? '🔒 Personal .md encrypted on disk (AES-256-GCM)!' : '🔓 Decrypted back to plain Markdown!');
+  }
 };
 document.getElementById('btnOpenFile').onclick = () => fetch(`/api/notes/open-file?board=${ACTIVE_BOARD}`, { method: 'POST', headers: HDR, body: JSON.stringify({ board: ACTIVE_BOARD }) });
 document.getElementById('btnRefresh').onclick = () => refreshAll();

@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Any
 
 import v12_store
+import crypto_notes
 
 APP_DIR = Path(__file__).resolve().parent
 UI_DIR = APP_DIR / "ui"
@@ -368,12 +369,21 @@ def delete_accomplished_item(acc_id: str, restore_to_notes: bool = False) -> dic
     return target
 
 
+def _board_should_encrypt(cfg: dict[str, Any], board: str, path: Path) -> bool:
+    if crypto_notes.is_board_encryption_enabled(cfg, board):
+        return True
+    try:
+        return crypto_notes.is_encrypted_text(path.read_text(encoding="utf-8"))
+    except Exception:
+        return False
+
+
 def read_notes_state(board: str = "user1") -> dict[str, Any]:
     cfg = load_config()
     b = v12_store.normalize_board(board)
     with file_lock:
         p = get_notes_path(b)
-        raw = p.read_text(encoding="utf-8")
+        raw, encrypted_on_disk = crypto_notes.read_board_markdown(p)
         preamble, sections = parse_markdown_notes(raw)
         goals = v12_store.list_goals(cfg, board="all")
         goal_map = {g["id"]: g["title"] for g in goals}
@@ -394,6 +404,7 @@ def read_notes_state(board: str = "user1") -> dict[str, Any]:
             "board": b,
             "boards": v12_store.get_board_meta(cfg),
             "notes_file": str(p),
+            "encrypted": bool(encrypted_on_disk or crypto_notes.is_board_encryption_enabled(cfg, b)),
             "mtime": p.stat().st_mtime,
             "open_count": open_count,
             "today_wins": acc["today_count"],
@@ -404,6 +415,23 @@ def read_notes_state(board: str = "user1") -> dict[str, Any]:
             "goals": goals,
             "markdown": raw,
         }
+
+
+def toggle_board_encryption(board: str, enable: bool) -> dict[str, Any]:
+    cfg = load_config()
+    b = v12_store.normalize_board(board)
+    with file_lock:
+        p = get_notes_path(b)
+        plaintext, _ = crypto_notes.read_board_markdown(p)
+        crypto_notes.write_board_markdown(p, plaintext, encrypt=bool(enable))
+    enc_list = list(cfg.get("encrypted_boards") or [])
+    if enable and b not in enc_list:
+        enc_list.append(b)
+    elif not enable and b in enc_list:
+        enc_list.remove(b)
+    cfg["encrypted_boards"] = enc_list
+    save_config(cfg)
+    return {"ok": True, "board": b, "encrypted": bool(enable), "state": read_notes_state(b)}
 
 
 def find_note_item(note_id: str, board: str = "user1") -> dict[str, Any] | None:
@@ -427,7 +455,8 @@ def add_note_item(section_name: str, text: str, author: str = "", done: bool = F
 
     with file_lock:
         p = get_notes_path(b)
-        preamble, sections = parse_markdown_notes(p.read_text(encoding="utf-8"))
+        raw, was_enc = crypto_notes.read_board_markdown(p)
+        preamble, sections = parse_markdown_notes(raw)
         sec = next((s for s in sections if s["name"].lower() == sec_target.lower()), None)
         if sec is None:
             sec = {"name": sec_target, "items": [], "extra_lines": []}
@@ -445,7 +474,10 @@ def add_note_item(section_name: str, text: str, author: str = "", done: bool = F
             "text": clean_text,
         }
         sec["items"].append(new_item)
-        p.write_text(serialize_markdown_notes(preamble, sections), encoding="utf-8")
+        crypto_notes.write_board_markdown(
+            p, serialize_markdown_notes(preamble, sections),
+            encrypt=(was_enc or crypto_notes.is_board_encryption_enabled(cfg, b)),
+        )
 
     if goal_id:
         v12_store.update_item_meta(cfg, b, clean_text, goal_id=goal_id)
@@ -463,7 +495,8 @@ def patch_note_item(note_id: str, patch: dict[str, Any], board: str = "user1") -
     newly_done = False
     with file_lock:
         p = get_notes_path(b)
-        preamble, sections = parse_markdown_notes(p.read_text(encoding="utf-8"))
+        raw, was_enc = crypto_notes.read_board_markdown(p)
+        preamble, sections = parse_markdown_notes(raw)
         found = None
         for sec in sections:
             for it in sec["items"]:
@@ -483,7 +516,10 @@ def patch_note_item(note_id: str, patch: dict[str, Any], board: str = "user1") -
                 break
         if not found:
             return None
-        p.write_text(serialize_markdown_notes(preamble, sections), encoding="utf-8")
+        crypto_notes.write_board_markdown(
+            p, serialize_markdown_notes(preamble, sections),
+            encrypt=(was_enc or crypto_notes.is_board_encryption_enabled(cfg, b)),
+        )
     if "goal_id" in patch and found:
         v12_store.update_item_meta(cfg, b, found["text"], goal_id=str(patch.get("goal_id") or ""))
     if "focused" in patch and found:
@@ -499,10 +535,12 @@ def patch_note_item(note_id: str, patch: dict[str, Any], board: str = "user1") -
 
 
 def delete_note_item(note_id: str, board: str = "user1") -> bool:
+    cfg = load_config()
     b = v12_store.normalize_board(board)
     with file_lock:
         p = get_notes_path(b)
-        preamble, sections = parse_markdown_notes(p.read_text(encoding="utf-8"))
+        raw, was_enc = crypto_notes.read_board_markdown(p)
+        preamble, sections = parse_markdown_notes(raw)
         removed = False
         for sec in sections:
             before = len(sec["items"])
@@ -511,16 +549,21 @@ def delete_note_item(note_id: str, board: str = "user1") -> bool:
                 removed = True
                 break
         if removed:
-            p.write_text(serialize_markdown_notes(preamble, sections), encoding="utf-8")
+            crypto_notes.write_board_markdown(
+                p, serialize_markdown_notes(preamble, sections),
+                encrypt=(was_enc or crypto_notes.is_board_encryption_enabled(cfg, b)),
+            )
         return removed
 
 
 def clear_done_items(board: str = "user1") -> int:
+    cfg = load_config()
     b = v12_store.normalize_board(board)
     archived: list[tuple[str, str]] = []
     with file_lock:
         p = get_notes_path(b)
-        preamble, sections = parse_markdown_notes(p.read_text(encoding="utf-8"))
+        raw, was_enc = crypto_notes.read_board_markdown(p)
+        preamble, sections = parse_markdown_notes(raw)
         for sec in sections:
             kept = []
             for it in sec["items"]:
@@ -530,7 +573,10 @@ def clear_done_items(board: str = "user1") -> int:
                     kept.append(it)
             sec["items"] = kept
         if archived:
-            p.write_text(serialize_markdown_notes(preamble, sections), encoding="utf-8")
+            crypto_notes.write_board_markdown(
+                p, serialize_markdown_notes(preamble, sections),
+                encrypt=(was_enc or crypto_notes.is_board_encryption_enabled(cfg, b)),
+            )
     for txt, auth in archived:
         record_accomplished(txt, author=auth)
     return len(archived)
@@ -1285,6 +1331,12 @@ class NotesRequestHandler(BaseHTTPRequestHandler):
             p = get_notes_path(board)
             subprocess.Popen(["xdg-open", str(p)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             self._send_json(200, {"ok": True, "path": str(p)})
+            return
+
+        if path == "/api/notes/encryption":
+            enable = bool(body.get("encrypt"))
+            res = toggle_board_encryption(board, enable)
+            self._send_json(200, res)
             return
 
         if path == "/api/reminders":
